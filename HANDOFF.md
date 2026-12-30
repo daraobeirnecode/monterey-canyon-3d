@@ -1,25 +1,41 @@
 # HANDOFF
-Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 lane 4 (cinema)
+Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 integrator
 
 ## Current Status
-Branch `v5/cinema` holds lane 4 of the four-lane v5 upgrade: the dive, the flights between stops, the depth scale and the ROV readout. It starts from the finished v4 (`054f360`). It is committed but not merged, pushed or deployed. The other three lanes work on their own branches.
+Version 5 is complete on local `main`. The four v5 lanes (`v5/terrain`, `v5/fauna`, `v5/nav`, `v5/cinema`) are merged and work together. Nothing has been pushed or deployed.
 
 ## Last Completed
-- **Surface dive:** the foam overlay that whited out the screen is gone. A waterline now sweeps across the lens, the camera looks up at Snell's window, then turns to the wall. Shallow water is clearer and deeper blue, with firmer sunbeams. The trip back up works the same way, and the sea now waits for the camera to leave the water before it drains.
-- **Flights (`src/camera-paths.ts`):** every flight between underwater stops follows the canyon axis below the rim, looks ahead down the canyon and banks into turns. Longer legs take longer. `cruise` in `src/stops.ts` sets the flying height for stops 8 and 9.
-- **Depth scale:** dark backing and brighter text on the opening view. The depth gauge gets a denser panel while drained.
-- **ROV readout (in `src/scalebar.ts`, with its own styles):** heading, pitch, height off the bottom, corner ticks, and an attitude mark in flight. On phones it shows only in flight and in Free Explore, so it never covers an animal.
-- **Lens:** softer, cooler vignette in `src/post.ts`.
+What each lane added:
+- **Terrain:** fine gullies, cracked rock, scree and sand ripples, darker steep walls, a crisper coast, and a lighter version for phones.
+- **Fauna:** all 12 animal scenes move, the giant phantom jelly is rebuilt, and krill, lanternfish and small jellies drift past. All of it stops under reduced motion.
+- **Navigation:** clickable profile and map, Free Explore bar, WASD movement, a camera that stays above the seafloor, and a shorter phone card.
+- **Cinema:** clear dive through the surface, curved flights along the canyon, a readable depth scale, and an ROV readout.
 
-Checks: `npm run build` passes. All five verify groups pass: stops 291/291, drained 55/55, functions 60/60, photos 95/95, timing 5/5, with no console or page errors. They were run two pages at a time, because other lanes were using the same machine and the default load caused wait timeouts. After the last small change (readout layout), stops, functions and frame rate were run again; drained and photos were not. 38 flights and reversals were stepped at 60 fps, at 1x and 2.5x: the camera never went below ground and landed within 0.1 m of its mark. Desktop speed at stops 2 and 9 is 165 fps, the same as v4.
+Joined up at integration:
+- Tour flights use the cinema paths and keep the nav lane's seafloor limit. Free Explore uses the nav camera.
+- Going from the Canyon Overview to any stop now uses the same dive as the opening.
+- In Free Explore the ROV readout sits above the button bar, where it no longer runs out of room.
+- The depth scale hides when it is off screen or behind a panel. It used to log errors there.
+- Hidden place names no longer stay on screen in the phone overview.
+- The terrain lane's note about generated detail is in the About panel.
+- `scripts/record.mjs` allows for the longer flights to stops 8 and 9.
+
+Checks: `npm run build` passes. `npm run verify` passes 618 of 618 with no console or page errors. A new `v5` group covers moving and still sea life, profile and map clicks, camera height above the seafloor, and overlapping interface parts. The phone orbit check now measures the camera's turn. Before that it watched the animal at the centre of the orbit, which hardly moves. Measured speed is about 165 fps, this laptop's display limit.
+
+`verify-report.json` in Git is still the version 4 report, because the v5 brief said not to commit it.
 
 Known limits:
-- Pressing Next in mid-flight restarts the camera from a standstill, as in v4.
-- `verify-report.json` is still the v4 report. Run the full suite again after the lanes are merged.
+- No real phone was tested. Touch and speed are emulated only.
+- Pressing Next in mid-flight restarts the camera from a standstill.
+- On phones the profile dots near the canyon head are close together, so their tap areas are narrow.
+- At stop 9 on a phone, the anglerfish is behind the inset while the card is fully open.
+- The new videos have not been recorded, and the new `record.mjs` timing has not been run.
 
 ## Waiting on Dara
-- Watch the dive and a few flights, and say if the pace feels right.
-- From v4: try it on a real phone, and decide whether to publish.
+- Review the v5 stills and videos once they are recorded, mainly the dive, the flights and the animals at stops 4, 8 and 9.
+- Try it on a real phone.
+- From version 4: send a working link for Barry et al. (1996) if you have one.
+- Approve the push and deploy.
 
 ## Next Exact Step
-Merge `v5/cinema` into the integration branch with the other three lanes, keep one combined `HANDOFF.md`, then run `npm run build` and `node scripts/verify.mjs` with nothing else using the GPU.
+Run `npm run build`, then `npm run record`. Look through the stills and both videos in the home folder, then push `main` if they look right.

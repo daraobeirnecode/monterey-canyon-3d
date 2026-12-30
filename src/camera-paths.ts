@@ -152,7 +152,8 @@ function direct(o: FlightAsk): FlightPlan {
 }
 
 export function planFlight(o: FlightAsk): FlightPlan {
-  if (o.from === 0 && o.to > 0 && o.pos.y > 2000) return dive(o, false);
+  // The dive is a long glide, so it needs room. From almost straight above, drop down directly.
+  if (o.from === 0 && o.to > 0 && o.pos.y > 2000 && Math.hypot(o.end.x - o.pos.x, o.end.z - o.pos.z) > 3000) return dive(o, false);
   if (o.to === 0 && o.pos.y < 0) return dive(o, true);
   if (o.to > 0) { const a = closest(o.dem, o.pos), b = closest(o.dem, o.end); if (a.d < 2500 && a.i !== b.i && o.pos.y < 0 && o.pos.y < o.dem.groundY(o.dem.thalweg[a.i].x, o.dem.thalweg[a.i].z) + 900 * o.dem.ve) return gorge(o, a.i, b.i); }
   return direct(o);

@@ -36,4 +36,4 @@ Creatures are stylized procedural illustrations, close to life size, at represen
 
 ## Code map
 
-`data` elevation grids, `terrain` meshes, ground material, sun shadows and the 0 m shoreline, `textures` rock and mud maps, `optics` water absorption and headlights, `water` sky, sea surface and marine snow, `post` light beams, bloom and tone mapping, `creatures` and `shapes` animals, `stops` text and camera framing, `main` tour logic.
+`data` elevation grids, `terrain` meshes, ground material, sun shadows and the 0 m shoreline, `textures` rock and mud maps, `optics` water absorption and headlights, `water` sky, sea surface and marine snow, `post` light beams, bloom and tone mapping, `creatures` and `shapes` animals, `ambient-life` krill, lanternfish and small jellies around the camera, `camera-paths` tour flights, `nav` Free Explore camera and the clickable profile and map, `scalebar` depth scale and ROV readout, `stops` text and camera framing, `main` tour logic.

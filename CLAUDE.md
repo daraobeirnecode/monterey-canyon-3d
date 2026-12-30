@@ -16,5 +16,5 @@ Standalone 3D underwater visualization and guided tour of Monterey Canyon (Monte
 
 ## Verification Commands
 - `npm run build` — TypeScript check + production Vite bundle.
-- `node scripts/verify.mjs` — Playwright verification (desktop 1280x720 + phone 390x844, descent, all stops via deep link, card overlap check, card photos, reduced motion, console errors, FPS/frame times).
+- `node scripts/verify.mjs` — Playwright verification (desktop 1280x720 + phone 390x844, descent, all stops via deep link, card overlap check, card photos, moving sea life, profile and map clicks, terrain clearance, interface overlap, reduced motion, console errors, FPS/frame times).
 - Git commits use: `git -c user.name="Dara O'Beirne" -c user.email=daraobeirne@gmail.com commit ...`

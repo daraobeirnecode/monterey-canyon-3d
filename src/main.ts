@@ -195,7 +195,7 @@ async function start() {
   async function goTo(i: number, instant = false) {
     i = Math.min(9, Math.max(0, Math.round(i))); const token = ++goToken;
     if (i === stop && !instant && !flight && poses[i] && camera.position.distanceTo(poses[i]!.pos) < 2) return;
-    const from = stop; stop = i; dwell = 0; ui.progress(0); ui.showStop(i); setUrl(); loading = true;
+    const from = camera.position.y > 2000 ? 0 : stop; /* from high above the bay, any stop is reached by the dive */ stop = i; dwell = 0; ui.progress(0); ui.showStop(i); setUrl(); loading = true;
     if (i > 0 && !dem.tiles[i - 1]) { await dem.loadTile(i - 1); if (token !== goToken) return; }
     loading = false; if (i === 0) { panT = 0; poses[0] = undefined; } prepare(i); ensureCreatureLabels(i); if (i) poses[i] = posed(i, waterOn() ? 0 : 1); const target = poses[i]!;
     const arrive = () => { look.copy(target.look); aim.copy(target.aim); focus = target.dist; lampK = target.lamp; back = target.back; camera.position.copy(target.pos); camera.lookAt(look); };
@@ -315,13 +315,13 @@ async function start() {
     const animals = scene0 || !stop ? [] : (placed.get(stop) ?? []).filter((q) => q.name).map((q) => { const f = modelFocus(q), c = project(f), e = project(f.addScaledVector(up, q.model.radius * q.group.scale.x)); return { name: q.name, x: c.x, y: c.y, r: Math.hypot(e.x - c.x, e.y - c.y) }; });
     for (const l of labels) {
       const p = project(l.at()), span = l.el.firstElementChild as HTMLElement, hw = span.clientWidth / 2 + 8, seaName = l.el.classList.contains('sea'), mine = l.stop ? l.stop === stop && !scene0 && (!exploring || tmp.copy(camera.position).distanceTo(frames[stop]?.F ?? tmp) < 150) : scene0;
-      const on = mine && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && p.y < cardTop - 6 && !(scene0 && innerWidth <= 640 && p.y < 205) && !(seaName && hideAt(p.x, hw - 8, p.y)); l.el.style.opacity = on ? '1' : '0'; if (!on) continue;
+      const on = mine && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && p.y < cardTop - 6 && !(scene0 && innerWidth <= 640 && p.y < 205) && !(seaName && hideAt(p.x, hw - 8, p.y)); if (!on) { l.el.style.opacity = '0'; continue; } // opacity is written once per frame: a 1 followed by a 0 would restart the fade and leave the name showing
       const x = Math.min(innerWidth - hw, Math.max(hw, p.x)), yMin = innerWidth > 640 ? 96 : raised ? 96 : scene0 ? 236 : x + hw > innerWidth * 0.48 ? 222 : 168, ly = Math.max(p.y, yMin);
       if (l.stop) { const a = animals.find((q) => q.name === l.el.textContent); if (raised && a && hideAt(a.x, 0, a.y + 13)) { l.el.style.opacity = '0'; continue; } /* its animal is behind the inset */ life.push({ l, x, y: raised ? p.y : ly, hw, h: span.offsetHeight, foot: a ? a.y + a.r : ly, mid: a ? a.y : ly }); continue; }
       // A feature name gives way to a town. A town moves up, or down if a panel is in the way.
       const at0 = (v: number): Box => ({ l: x - hw, r: x + hw, t: v - 42, b: v }); let v = ly;
       if (meets(at0(v))) { if (seaName) { l.el.style.opacity = '0'; continue; } v = p.y - 42; if (v < 60 || meets(at0(v)) || hideAt(x, hw, v)) v = ly + 42; }
-      taken.push(at0(v)); l.el.style.transform = `translate(${x.toFixed(1)}px,${v.toFixed(1)}px)`;
+      l.el.style.opacity = '1'; taken.push(at0(v)); l.el.style.transform = `translate(${x.toFixed(1)}px,${v.toFixed(1)}px)`;
     }
     // Animal names, highest animal first. Each sits above its animal. If another name or animal is there, it goes below its own animal, or failing that higher up.
     life.sort((a, b) => a.mid - b.mid);
@@ -330,9 +330,9 @@ async function start() {
       const free = (b: Box) => !meets(b) && b.b < cardTop - 4 && b.t > (raised ? 56 : 44) && !hideAt(q.x, q.hw - 8, b.b) && !animals.some((a) => a.name !== q.l.el.textContent && a.x + a.r * 0.4 > b.l && a.x - a.r * 0.4 < b.r && a.y + a.r * 0.4 > b.t && a.y - a.r * 0.4 < b.b);
       const spots: [number, boolean][] = [[q.y, false], [q.foot, true], [q.y - q.h - 10, false], [q.y - 2 * q.h - 20, false], [q.foot + q.h + 10, true]], was = q.l.spot; if (was) spots.unshift(spots.splice(was, 1)[0]); // stay put while the last place is still free, so names do not flicker
       const k = spots.findIndex(([v, u]) => free(box(v, u))); if (k < 0) { q.l.spot = 0; q.l.el.style.opacity = '0'; continue; }
-      const [v, under] = spots[k]; q.l.spot = was ? (k === 0 ? was : k <= was ? k - 1 : k) : k; taken.push(box(v, under)); q.l.el.classList.toggle('under', under); q.l.el.style.transform = `translate(${q.x.toFixed(1)}px,${v.toFixed(1)}px)`;
+      const [v, under] = spots[k]; q.l.spot = was ? (k === 0 ? was : k <= was ? k - 1 : k) : k; q.l.el.style.opacity = '1'; taken.push(box(v, under)); q.l.el.classList.toggle('under', under); q.l.el.style.transform = `translate(${q.x.toFixed(1)}px,${v.toFixed(1)}px)`;
     }
-    { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); bar.draw(scene0 && !flight && y > 1500, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); }
+    { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); const foot = project(at.set(bx, 0, bz)), inView = foot.z < 1 && foot.x > 40 && foot.x < innerWidth - 40 && foot.y > 60 && foot.y < innerHeight - 40; /* Free Explore can turn away from it */ bar.draw(scene0 && !flight && y > 1500 && inView, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); const b = bar.box; bar.cover(exploring && !!b && panels.some((q) => b.x < q.right && b.x + b.w > q.left && b.y < q.bottom && b.y + b.h > q.top)); }
     hud.draw(y < 1200 * dem.ve && (stop > 0 || exploring || !!flight), !!flight, fw.x, -fw.z, Math.asin(fw.y) / RAD, -Math.atan2(side.y, up.y) / RAD, clear / dem.ve, innerWidth * (0.5 + shift.x), innerHeight * (0.5 - shift.y), dt);
     ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; measure(); mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
     renderer.info.reset(); post.render(scene, camera, glow && !above, reduced ? 0.37 : (frame * 0.618) % 1); frame++;

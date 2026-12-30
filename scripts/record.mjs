@@ -13,12 +13,14 @@ import { launch, ready, ROOT, serve } from './lib.mjs';
 
 const OUT = process.env.OUT_DIR ?? os.homedir(), TMP = path.join(ROOT, 'frames-tmp'), D = '__MONTEREY_DEBUG__', FPS = 30;
 const T = { open: 5.5, dive: 7.5, hop: 2.2, hold: 2.5, end: 1.4 };
+/** Longest flight to stops 2 to 9 in seconds at this hop pace. Longer legs take longer (src/camera-paths.ts). */
+const LEGS = [3.7, 3.3, 3.4, 3.2, 3.6, 3.2, 4.7, 5.2];
 const only = process.argv[2];
 fs.mkdirSync(TMP, { recursive: true });
 
 // Seconds at which each stop's flight starts.
 const cues = [{ t: T.open, stop: 1 }]; let t = T.open + T.dive + T.hold;
-for (let s = 2; s <= 9; s++) { cues.push({ t, stop: s }); t += T.hop + T.hold; }
+for (let s = 2; s <= 9; s++) { cues.push({ t, stop: s }); t += LEGS[s - 2] + T.hold; }
 const TOTAL = Math.round((t + T.end) * FPS);
 
 const server = await serve(), browser = await launch();

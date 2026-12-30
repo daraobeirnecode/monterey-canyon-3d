@@ -22,6 +22,8 @@ export class ScaleBar {
   /** Screen bounds of the drawing, or null while hidden. */
   pole: Rect | null = null; box: Rect | null = null;
   constructor(root: HTMLElement) { this.svg.id = 'scalebar'; this.svg.setAttribute('role', 'img'); this.svg.setAttribute('aria-label', 'Vertical depth scale from 0 to 3,200 m, with the average depth of the Grand Canyon, about 1,600 m, for comparison'); root.append(this.svg); const st = document.createElement('style'); st.textContent = CSS; document.head.append(st); }
+  /** Hide the scale while a panel is in front of it. */
+  cover(on: boolean) { const v = on ? 'hidden' : ''; if (this.svg.style.visibility !== v) this.svg.style.visibility = v; }
   /** project(depth) gives the screen point at a true depth. floor = seafloor depth where the scale stands. */
   draw(show: boolean, w: number, h: number, floor: number, project: (d: number) => Pt) {
     if (show !== this.on) { this.on = show; this.svg.style.opacity = show ? '1' : '0'; } if (!show) { this.box = this.pole = null; return; }
@@ -51,7 +53,7 @@ export class ScaleBar {
     this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`); this.svg.innerHTML = `<g font-size="${f}"><rect class="scrim" rx="7"/><g>${o}</g></g>`;
     { // dark backing behind the whole scale, so it reads against sunlit ground and pale sky
       const b = (this.svg.querySelector('g g') as SVGGElement).getBBox(), px = phone ? 5 : 9, py = phone ? 3 : 4, x = Math.max(3, b.x - px), y = b.y - py, q = this.svg.querySelector('rect')!;
-      for (const [k, v] of [['x', x], ['y', y], ['width', Math.min(w - 3, b.x + b.width + px) - x], ['height', b.height + py + 2]] as const) q.setAttribute(k, n(v)); }
+      for (const [k, v] of [['x', x], ['y', y], ['width', Math.max(0, Math.min(w - 3, b.x + b.width + px) - x)], ['height', b.height + py + 2]] as const) q.setAttribute(k, n(v)); }
     this.pole = { x: Math.min(top.x, bot.x) - bw / 2, y: top.y, w: Math.abs(top.x - bot.x) + bw, h: bot.y - top.y };
     const r = (this.svg.firstElementChild as SVGGElement).getBoundingClientRect(); this.box = { x: r.x, y: r.y, w: r.width, h: r.height };
   }
@@ -77,8 +79,10 @@ export class RovHud {
     const put = (e: HTMLElement, k: 'transform' | 'visibility' | 'left' | 'top', v: string) => { if (e.style[k] !== v) e.style[k] = v; }; // no style work while nothing moves
     const left = box('#bar') ?? box('#xbar'), tw = this.tm.offsetWidth, th = this.tm.offsetHeight;
     if (sheet) { const top = Math.min(box('#card')?.top ?? H, left?.top ?? H); put(this.tm, 'transform', `translate(14px,${Math.round(top - th - 8)}px)`); put(this.tm, 'visibility', top > H * 0.45 ? 'visible' : 'hidden'); return; }
-    const map = box('#map'), frame = box('#map .frame'), x0 = (left?.right ?? 0) + 14, x1 = (map?.left ?? W) - 14; put(this.tm, 'visibility', x1 - x0 > tw ? 'visible' : 'hidden'); put(this.tm, 'transform', `translate(${Math.round((x0 + x1 - tw) / 2)}px,${Math.round(H - th - 24)}px)`);
-    const l = (box('#card')?.right ?? 0) + 22, r = (box('#gauge')?.left ?? W) - 22, t = (box('.tools')?.bottom ?? 60) + 22, b = Math.min(frame ? frame.top - 22 : H, H - th - 46), s = 15, ok = r - l > 260 && b - t > 200;
+    const map = box('#map'), frame = box('#map .frame'), row = box('#xbar .row'); let x0 = (left?.right ?? 0) + 14, x1 = (map?.left ?? W) - 14, y = H - th - 24;
+    if (row && x1 - x0 <= tw) { x0 = Math.max(row.left, (box('#hint')?.right ?? 0) + 14, (box('#dry')?.right ?? 0) + 14); x1 = (frame?.left ?? W) - 14; y = row.top - th - 12; } // the Free Explore bar fills the bottom row, so the readout sits above it, beside the hints
+    put(this.tm, 'visibility', x1 - x0 > tw ? 'visible' : 'hidden'); put(this.tm, 'transform', `translate(${Math.round((x0 + x1 - tw) / 2)}px,${Math.round(y)}px)`);
+    const l = (box('#card')?.right ?? 0) + 22, r = (box('#gauge')?.left ?? W) - 22, t = (box('.tools')?.bottom ?? 60) + 22, b = Math.min(frame ? frame.top - 22 : H, y - 22, (box('#xbar')?.top ?? H) - 14), s = 15, ok = r - l > 260 && b - t > 200;
     this.cn.forEach((c, i) => { put(c, 'visibility', ok ? 'visible' : 'hidden'); put(c, 'left', `${Math.round(i === 0 || i === 3 ? l : r - s)}px`); put(c, 'top', `${Math.round(i < 2 ? t : b - s)}px`); });
   }
   /** heading vector (x east, y north), pitch and roll in degrees, height above ground in true metres, centre of view in pixels. */
