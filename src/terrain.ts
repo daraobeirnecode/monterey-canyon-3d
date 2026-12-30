@@ -16,9 +16,12 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, shared, { tRock: { value: maps.rock }, tMud: { value: maps.mud } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      varying vec3 vP,vWp,vNw; uniform float uVE,uMorph;
+      varying vec3 vP,vWp,vNw; varying float vIn; uniform float uVE,uMorph,uGrow; uniform vec2 uOrg;
       #ifdef K_TILE
-      attribute float aHi;
+      attribute float aHi,aIn;
+      #endif
+      #ifdef K_PATCH
+      attribute vec2 aLo;
       #endif`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       #if defined(K_REGION)||defined(K_TILE)
@@ -28,13 +31,24 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
       #ifdef K_TILE
       transformed.y=mix(position.y,aHi,uMorph);
       #endif
+      #ifdef K_PATCH
+      // Rises out of the tile surface below it, which may itself still be easing in.
+      transformed.y=mix(aLo.x,aLo.y,uMorph)+(position.y-aLo.y)*uGrow;
+      #endif
       #if defined(K_REGION)||defined(K_TILE)
       transformed.y*=uVE;
       #endif
-      vP=transformed; vNw=normalize(mat3(modelMatrix)*objectNormal);`)
+      vP=transformed; vIn=1.;
+      #ifdef K_TILE
+      vP.xz+=modelMatrix[3].xz; vIn=aIn; // same texture origin as the regional mesh
+      #endif
+      #ifdef K_PATCH
+      vP.xz+=uOrg;
+      #endif
+      vNw=normalize(mat3(modelMatrix)*objectNormal);`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\n vWp=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
-      varying vec3 vP,vWp,vNw; uniform sampler2D tRock,tMud,tRelief,tFar,tShade,tShadeFar; uniform vec4 uBox,uFar,uRect,uHole; uniform float uMorph;
+      varying vec3 vP,vWp,vNw; varying float vIn; uniform sampler2D tRock,tMud,tRelief,tFar,tShade,tShadeFar,tLand,tLandFar; uniform vec4 uBox,uFar,uRect,uHole; uniform float uMorph,uGrow;
       vec3 gN; float gR,gAO,gSun;
       vec3 unpackN(vec4 r){ return normalize(vec3((r.x*2.-1.)*uVE,r.y,(r.z*2.-1.)*uVE)); }
       vec4 S(sampler2D t,vec2 u){ vec4 a=texture2D(t,u); a.xy=a.xy*2.-1.; return a; }
@@ -45,6 +59,28 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         rt+=vec3(c.x,0.,c.y)*w.y*.8; rh=(a.zw*w.x+b.zw*w.z+c.zw*w.y);
         mt=vec3(c.x,0.,c.y)*(w.y+.35)+rt*.18; mh=c.zw; }
       float iso(float e,float s){ float x=e/s,w=fwidth(x); float d=abs(fract(x-.5)-.5); return (1.-smoothstep(w*.5,w*1.5,d))*(1.-smoothstep(.15,.5,w)); }
+      float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      /** Broad patchiness about 0. Two turned, unequal samples hide the texture repeat. */
+      float patchy(vec2 p,float L){ return (texture2D(tMud,p/L).w+texture2D(tMud,vec2(p.x*.829+p.y*.559,p.y*.829-p.x*.559)/(L*1.618)+.3).w-1.2)*.7; }
+      /** Crop, soil and stubble tones, one per field. */
+      vec3 crop(float h){ return h<.30?vec3(.085,.125,.042):h<.52?vec3(.200,.150,.105):h<.78?vec3(.140,.165,.065):vec3(.300,.245,.145); }
+      /** Fields in valley-aligned blocks. Each level fades to its average before it can alias. */
+      vec3 fields(vec2 p){ vec2 q=vec2(p.x*.766+p.y*.643,p.y*.766-p.x*.643), a=q/vec2(430.,250.), b=q/vec2(1720.,1250.); vec2 wa=fwidth(a),wb=fwidth(b); float fa=max(wa.x,wa.y),fb=max(wb.x,wb.y);
+        vec3 c=mix(vec3(.172,.162,.086),crop(hash(floor(b)+7.)),.45*(1.-smoothstep(.2,.7,fb))); vec2 g=abs(fract(a)-.5); float road=smoothstep(.5-.035-fa,.5-fa*.5,max(g.x,g.y));
+        return mix(c,mix(crop(hash(floor(a))),vec3(.25,.21,.15),road*.6),.75*(1.-smoothstep(.2,.7,fa))); }
+      /** Dry-land cover inferred from elevation, slope, aspect and distance to the sea. Illustrative, not a mapped land-cover product. */
+      vec3 landCol(vec3 n,float e,float slope,vec2 lc,float d,float grit,float occ){
+        float sd=lc.x, big=patchy(vWp.xz,9700.), mid=patchy(vWp.xz.yx,2300.), sm=patchy(vWp.xz,310.);
+        vec3 sand=mix(vec3(.47,.41,.31),vec3(.60,.54,.42),d), gold=mix(vec3(.225,.185,.098),vec3(.345,.290,.160),d), scrub=mix(vec3(.078,.086,.044),vec3(.150,.150,.078),d), wood=mix(vec3(.020,.036,.018),vec3(.052,.074,.034),d), rk=mix(vec3(.13,.12,.11),vec3(.29,.265,.225),grit);
+        float sea=exp(-max(sd,0.)/17000.), north=-n.z*.9-n.x*.35; // fog-fed coast and shaded slopes stay green; the interior dries to gold
+        float wet=sea*.62+north*.75+smoothstep(80.,520.,e)*.20+big*.75+mid*.75+sm*.3;
+        vec3 c=mix(gold,scrub,smoothstep(.10,.42,wet)); c=mix(c,wood,smoothstep(.50,.76,wet)*smoothstep(12.,70.,e+mid*40.));
+        float farm=lc.y*smoothstep(170.,90.,e)*smoothstep(500.,1300.,sd+mid*900.); c=mix(c,fields(vWp.xz),farm*.92);
+        c=mix(c,mix(vec3(.105,.110,.052),vec3(.200,.170,.105),d),smoothstep(3.2,1.2,e+sm*2.)*smoothstep(150.,500.,sd)*(1.-smoothstep(9000.,14000.,sd))); // tidal marsh and mudflat
+        float dune=smoothstep(1100.,350.,sd+(mid+sm)*900.)*smoothstep(45.,22.,e)*lc.y; c=mix(c,mix(sand*.86,scrub*1.25,smoothstep(-.02,.16,sm+mid)),dune*.85);
+        c=mix(c,rk,smoothstep(.10,.30,slope+sm*.1)*.7); // sea cliffs and steep cuts
+        float beach=smoothstep(140.,60.,sd+sm*60.)*smoothstep(11.,5.,e); c=mix(c,sand,beach);
+        return c*mix(.74,1.14,occ); }
       float caus(vec2 p){ float t=uTime*.4; vec2 q=p*.42; float a=0.; for(int i=0;i<3;i++){ q+=vec2(sin(q.y*1.7+t),cos(q.x*1.5-t*.9))*.55; a+=abs(sin(q.x+q.y)); } return pow(max(0.,1.-a*.42),3.); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -56,20 +92,33 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         #endif
         vec3 n=normalize(vNw); float dist=length(vFogV), e=vWp.y/uVE; gAO=1.;
         vec2 ruv=(vWp.xz-uBox.xy)/(uBox.zw-uBox.xy);
-        #if defined(K_REGION)||defined(K_TILE)
+        vec2 fuv=(vWp.xz-uFar.xy)/(uFar.zw-uFar.xy), eb=min(vWp.xz-uBox.xy,uBox.zw-vWp.xz); float inner=smoothstep(0.,5000.,min(eb.x,eb.y)); // eases into the coarser surroundings over the last 5 km
+        vec2 lc=vec2(-1e4,0.); // x = signed distance to the open coast (land positive), y = broad flat lowland
+        #ifndef K_PROP
         { vec4 r=texture2D(tRelief,ruv); vec3 rn=unpackN(r); gAO=r.w;
+          if(uAbove>.5) lc=texture2D(tLand,ruv).rg;
           #ifdef K_REGION
-          if(uAbove>.5){ // ease into the coarser surroundings over the last 2 km
-            vec2 eb=min(vWp.xz-uBox.xy,uBox.zw-vWp.xz); float k=smoothstep(0.,2000.,min(eb.x,eb.y)); vec4 q=texture2D(tFar,(vWp.xz-uFar.xy)/(uFar.zw-uFar.xy)); rn=normalize(mix(unpackN(q),rn,k)); gAO=mix(q.w,gAO,k); }
+          if(inner<1.){ vec4 q=texture2D(tFar,fuv); rn=normalize(mix(unpackN(q),rn,inner)); gAO=mix(q.w,gAO,inner); if(uAbove>.5) lc=mix(texture2D(tLandFar,fuv).rg,lc,inner); }
           n=rn;
+          #elif defined(K_TILE)
+          n=normalize(mix(rn,n,uMorph*vIn));
           #else
-          n=normalize(mix(rn,n,uMorph));
+          n=normalize(mix(rn,n,uGrow));
           #endif
         }
         #endif
-        // Cast shadows in air: tShade holds the height below which each point is hidden from the sun by other terrain.
+        // Cast shadows in air. tShade: x = height below which a point is hidden from the sun by other terrain, y = the DEM's own height above that.
+        // The regional mesh uses y, because its triangles are coarser than the DEM and would otherwise shadow themselves in a lattice.
         gSun=1.;
-        if(uAbove>.5){ vec2 eb=min(vWp.xz-uBox.xy,uBox.zw-vWp.xz); float k=smoothstep(0.,2000.,min(eb.x,eb.y)), s=k>0.?texture2D(tShade,ruv).r:0.; if(k<1.) s=mix(texture2D(tShadeFar,(vWp.xz-uFar.xy)/(uFar.zw-uFar.xy)).r,s,k); gSun=smoothstep(-14.,22.,e-s); }
+        if(uAbove>.5){ vec2 a=inner>0.?texture2D(tShade,ruv).rg:vec2(0.); if(inner<1.) a=mix(texture2D(tShadeFar,fuv).rg,a,inner);
+          #ifdef K_REGION
+          float m=a.y;
+          #elif defined(K_TILE)
+          float m=mix(a.y,e-a.x,uMorph*vIn);
+          #else
+          float m=e-a.x;
+          #endif
+          gSun=smoothstep(-14.,22.,m); }
         #ifdef K_PROP
         float slope=1.;
         #else
@@ -90,33 +139,60 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         rt=mix(rt,rt2*.85,f)+rt2*.45; rh=mix(rh,rh2,f*.7+.15); mt=mix(mt,mt2*.85,f)+mt2*.35; mh=mix(mh,mh2,f*.7+.15);
         float far=smoothstep(150.,2500.,dist), ang=acos(clamp(n.y,-1.,1.))*57.3;
         // Mud drapes gentle ground and ledge tops; bare rock shows on steep faces.
-        float rock=smoothstep(15.,35.,ang/mix(1.,mix(1.,1.6,step(1.5,uVE)),far)+(rh.x-.5)*26.*(1.-far*.6)-rt.y*8.);
+        float slant=ang/mix(1.,mix(1.,1.6,step(1.5,uVE)),far), band=.5, ledge=0., hollow=0.;
+        #ifndef K_PROP
+        { // Bedding: layers follow elevation with a slight dip and warp, so they run level around spurs and gullies.
+          float H=dot(vWp.xz,vec2(.8,.6)), E=e+dot(vWp.xz,vec2(.016,-.010))+(texture2D(tMud,vWp.xz/6100.).z-.4)*90.;
+          vec4 a=S(tRock,vec2(H/5200.,E/680.)), b=S(tRock,vec2(H/760.,E/92.)); float t=a.w*.55+b.w*.45, y=a.y*.55+b.y*.45;
+          #ifndef LOW
+          float cl=smoothstep(160.,30.,dist); if(cl>0.){ vec4 c=S(tRock,vec2(H/95.,E/13.)); t=mix(t,c.w*.5+t*.5,cl); y=mix(y,c.y*.6+y*.4,cl); }
+          #endif
+          float steep=mix(1.,smoothstep(9.,20.,slant),far); /* no level lines on gentle ground, where they would read as contours */ band=mix(.5,smoothstep(.40,.78,t),steep); ledge=y*steep; hollow=smoothstep(.86,.62,gAO); }
+        #endif
+        // Hard beds and spurs stand bare; hollows and gully floors collect sediment.
+        float rock=smoothstep(mix(15.,9.,far),mix(35.,23.,far),slant+(rh.x-.5)*26.*(1.-far*.6)-rt.y*8.+(band-.5)*mix(5.,11.,far)-hollow*mix(2.,6.,far));
         #ifdef K_PROP
         rock=smoothstep(.72,.35,n.y+(mh.x-.45)*.5);
         #endif
-        vec3 tilt=mix(mt*.5,rt*1.7,rock)*mix(1.,.22,far); if(uAbove>.5) tilt*=mix(.42,1.,far); /* softer in hard sunlight */ vec3 nn=normalize(n+tilt);
+        vec3 tilt=mix(mt*.5,rt*1.7,rock)*mix(1.,mix(.22,.42,rock),far); tilt.y+=ledge*rock*mix(.5,1.5,far); if(uAbove>.5) tilt*=mix(.42,1.,far); /* softer in hard sunlight */ vec3 nn=normalize(n+tilt);
         float cav=mix(mh.x,rh.x,rock); float occ=mix(smoothstep(.05,.62,cav),1.,.38);
         vec3 col; float R;
-        if(e>0.&&uAbove>.5){
-          float d=mh.y, big=texture2D(tMud,vWp.xz/5200.).w, mid=texture2D(tMud,vWp.xz/900.+.3).w;
-          vec3 sand=mix(vec3(.50,.43,.31),vec3(.62,.55,.42),d), gold=mix(vec3(.30,.235,.115),vec3(.42,.335,.17),d), scrub=mix(vec3(.060,.078,.038),vec3(.125,.135,.068),d), wood=mix(vec3(.022,.036,.020),vec3(.050,.064,.034),d), rk=mix(vec3(.13,.12,.11),vec3(.27,.25,.22),rh.y);
-          float wet=smoothstep(.50,.72,big*.55+mid*.45+clamp(-n.x*.0+n.z*-.55,-.2,.3)+smoothstep(80.,500.,e)*.22);
-          col=mix(gold,scrub,smoothstep(.36,.58,mid*.6+big*.4+smoothstep(20.,240.,e)*.12)); col=mix(col,wood,wet);
-          float farm=smoothstep(60.,10.,e)*smoothstep(.06,.01,slope); vec2 fq=floor(vWp.xz/vec2(420.,300.)); float fh=fract(sin(dot(fq,vec2(12.9,78.2)))*43758.5); col=mix(col,mix(vec3(.10,.125,.055),vec3(.27,.22,.14),fh),farm*.75);
-          col=mix(sand,col,smoothstep(4.,15.,e+mid*8.-4.)); col=mix(col,rk,smoothstep(.16,.42,slope)*.75);
-          col*=mix(.72,1.15,occ); R=.93;
-        } else {
+        float shoreW=max(fwidth(lc.x),12.), dry=uAbove>.5?smoothstep(-shoreW,shoreW,lc.x):0.;
+        vec3 land=vec3(0.),sub=vec3(0.); R=.93;
+        if(dry>0.) land=landCol(n,e,slope,lc,mh.y,rh.y,occ);
+        if(dry<1.){
           float d=max(-e,0.);
           vec3 mudA=mix(vec3(.30,.27,.19),vec3(.225,.225,.175),smoothstep(20.,200.,d)); mudA=mix(mudA,vec3(.225,.207,.180),smoothstep(400.,1600.,d)); mudA=mix(mudA,vec3(.245,.226,.198),smoothstep(2200.,3000.,d));
           vec3 mud=mudA*(.58+.80*mh.y)*mix(.82,1.08,occ);
           vec3 rk=mix(vec3(.040,.038,.036),vec3(.250,.222,.186),smoothstep(.15,.85,rh.y)); rk=mix(rk,vec3(.17,.105,.060),smoothstep(.55,.85,rh2.y)*.35); rk*=mix(.35,1.18,smoothstep(.10,.60,rh.x));
           if(uAbove>.5) rk=mix(rk,vec3(.150,.134,.112),.5*(1.-far));
+          #ifndef K_PROP
+          rk*=mix(vec3(.50,.47,.46),vec3(1.48,1.40,1.24),band); // dark and pale beds
+          // Talus: broken rock on aprons below the walls.
+          float talus=smoothstep(7.,13.,slant)*(1.-smoothstep(20.,29.,slant))*smoothstep(.0,.6,hollow)*smoothstep(60.,160.,d); mud=mix(mud,mix(vec3(.075,.070,.063),vec3(.235,.212,.180),smoothstep(.25,.8,mix(rh2.y,mh.y,.4))),talus*.55);
+          // Canyon and gully floors: finer, greyer sediment.
+          mud=mix(mud,mud*vec3(.80,.83,.88),hollow*(1.-smoothstep(5.,14.,slant))*smoothstep(60.,250.,d));
+          #endif
           // Silt settles on every upward-facing step.
-          rk=mix(rk,mud*.92,smoothstep(.30,.75,nn.y)*.72);
-          col=mix(mud,rk,rock); if(uAbove>.5) col*=mix(vec3(1.72,1.62,1.44),vec3(.92,.94,1.0),smoothstep(60.,2600.,d)); // pale shelf sand to darker deep mud R=mix(.93,.80,rock)-.06*(rh.x-.5);
+          rk=mix(rk,mud*.92,smoothstep(.30,.75,nn.y)*mix(.72,.38,far));
+          sub=mix(mud,rk,rock);
+          #ifndef K_PROP
+          if(uAbove>.5){ // pale shelf sand to darker deep mud
+            float m1=patchy(vWp.xz.yx,9100.), m2=patchy(vWp.xz,2100.), shelf=1.-smoothstep(90.,170.,d);
+            sub*=mix(mix(vec3(1.34,1.33,1.29),vec3(.90,.93,1.0),smoothstep(60.,2600.,d)),vec3(.94,.92,.90),rock*.85)*(1.+m1*.9+m2*.6);
+            sub=mix(sub,sub*vec3(.72,.79,.85),shelf*smoothstep(22.,55.,d+m2*50.)*.8); // muddier mid shelf
+            sub=mix(sub,vec3(.150,.135,.108)*(.7+.6*rh.y),shelf*smoothstep(1.6,5.,slant+m2*3.)*.6); // rough reef ground
+            sub*=mix(vec3(.70,.71,.72),vec3(1.),smoothstep(0.,420.,-lc.x)); // damp band just below 0 m
+          }
+          #else
+          if(uAbove>.5) sub*=mix(vec3(1.72,1.62,1.44),vec3(.92,.94,1.0),smoothstep(60.,2600.,d));
+          #endif
+          R=mix(.93,.80,rock)-.06*(rh.x-.5);
         }
-        if(uAbove>.5) col*=mix(1.,smoothstep(.05,.95,gAO),.55*uDrain); diffuseColor.rgb*=col; gN=nn; gR=R; gAO*=occ;
-        if(uContour>.01&&e<0.){ float c=max(iso(e,100.)*.45,iso(e,500.)); if(uAbove<.5) c=max(c,iso(e,10.)*.4*(1.-smoothstep(60.,220.,dist))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.72,.72),c*.62*uContour); }
+        col=mix(sub,land,dry); R=mix(R,.93,dry);
+        if(uAbove>.5) col*=mix(1.,smoothstep(.05,.95,gAO),.55*uDrain);
+        diffuseColor.rgb*=col; gN=nn; gR=R; gAO*=occ;
+        if(uContour>.01&&e<0.&&dry<.5){ float c=max(iso(e,100.)*.45,iso(e,500.)); if(uAbove<.5) c=max(c,iso(e,10.)*.4*(1.-smoothstep(60.,220.,dist))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.72,.72),c*.62*uContour); }
       }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize((viewMatrix*vec4(gN,0.)).xyz);')
@@ -134,16 +210,18 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
   return m;
 }
 
+function boxBlur(src: Float32Array, w: number, h: number, r: number) {
+  const a = new Float32Array(w * h), b = new Float32Array(w * h), k = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let x = -r; x <= r; x++) s += src[o + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { a[o + x] = s * k; s += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
+  const sum = new Float32Array(w), row = (y: number) => Math.min(h - 1, Math.max(0, y)) * w; // columns, a row at a time to stay in cache
+  for (let y = -r; y <= r; y++) for (let x = 0, o = row(y); x < w; x++) sum[x] += a[o + x];
+  for (let y = 0; y < h; y++) for (let x = 0, o = y * w, p = row(y + r + 1), q = row(y - r); x < w; x++) { b[o + x] = sum[x] * k; sum[x] += a[p + x] - a[q + x]; }
+  return b;
+}
 /** Packed normal (RGB) and broad ambient occlusion (A) from an elevation grid. */
 function reliefTexture(g: Raster) {
   const { w, h, z } = g, px = new Uint8Array(w * h * 4), dx = (g.x1 - g.x0) / (w - 1), dz = (g.z1 - g.z0) / (h - 1);
-  const blur = (src: Float32Array, r: number) => {
-    const a = new Float32Array(w * h), b = new Float32Array(w * h), k = 1 / (2 * r + 1);
-    for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let x = -r; x <= r; x++) s += src[o + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { a[o + x] = s * k; s += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
-    for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += a[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { b[y * w + x] = s * k; s += a[Math.min(h - 1, y + r + 1) * w + x] - a[Math.max(0, y - r) * w + x]; } }
-    return b;
-  };
-  const q = 40.5 / dx, b1 = blur(z, Math.max(2, Math.round(6 * q))), b2 = blur(z, Math.max(4, Math.round(32 * q)));
+  const q = 40.5 / dx, b1 = boxBlur(z, w, h, Math.max(2, Math.round(6 * q))), b2 = boxBlur(z, w, h, Math.max(4, Math.round(32 * q)));
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const c0 = Math.max(0, c - 1), c1 = Math.min(w - 1, c + 1), r0 = Math.max(0, r - 1), r1 = Math.min(h - 1, r + 1), j = r * w + c, i = j * 4;
     let nx = -(z[r * w + c1] - z[r * w + c0]) / ((c1 - c0) * dx), nz = -(z[r1 * w + c] - z[r0 * w + c]) / ((r1 - r0) * dz); const l = 1 / Math.hypot(nx, 1, nz); nx *= l; nz *= l;
@@ -167,9 +245,33 @@ function shadowGrid(g: Raster, ve: number, seed?: (z: number) => number): Float3
   }
   return H;
 }
-function shadowTexture(H: Float32Array, w: number, h: number) {
-  const px = new Uint16Array(H.length); for (let i = 0; i < px.length; i++) px[i] = THREE.DataUtils.toHalfFloat(H[i]);
-  const t = new THREE.DataTexture(px, w, h, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+function shadowTexture(H: Float32Array, { w, h, z }: Raster) {
+  const px = new Uint16Array(H.length * 2); for (let i = 0; i < H.length; i++) { px[i * 2] = THREE.DataUtils.toHalfFloat(H[i]); px[i * 2 + 1] = THREE.DataUtils.toHalfFloat(z[i] - H[i]); }
+  const t = new THREE.DataTexture(px, w, h, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
+/** Distance in metres to the nearest cell where `on` is set (two-pass chamfer). */
+function distanceTo(on: (i: number) => boolean, w: number, h: number, dx: number, dz: number) {
+  const D = new Float32Array(w * h).fill(1e7), dg = Math.hypot(dx, dz); for (let i = 0; i < D.length; i++) if (on(i)) D[i] = 0;
+  for (let r = 0, i = 0; r < h; r++) for (let c = 0; c < w; c++, i++) { let v = D[i]; if (c) v = Math.min(v, D[i - 1] + dx); if (r) { v = Math.min(v, D[i - w] + dz); if (c) v = Math.min(v, D[i - w - 1] + dg); if (c < w - 1) v = Math.min(v, D[i - w + 1] + dg); } D[i] = v; }
+  for (let r = h - 1, i = w * h - 1; r >= 0; r--) for (let c = w - 1; c >= 0; c--, i--) { let v = D[i]; if (c < w - 1) v = Math.min(v, D[i + 1] + dx); if (r < h - 1) { v = Math.min(v, D[i + w] + dz); if (c < w - 1) v = Math.min(v, D[i + w + 1] + dg); if (c) v = Math.min(v, D[i + w - 1] + dg); } D[i] = v; }
+  return D;
+}
+interface Coast { /** the grid with sloughs, harbours and inland hollows lifted just above 0 m, so its 0 m contour is the open coast */ open: Raster; tex: THREE.Texture }
+/** Separate the open sea from narrow inlets and low ground, and measure how far every point is from that coast. */
+function coast(g: Raster, reach: number): Coast {
+  const { w, h, z } = g, n = w * h, dx = (g.x1 - g.x0) / (w - 1), dz = (g.z1 - g.z0) / (h - 1);
+  const edge = (v: Float32Array) => (i: number) => { const s = v[i] > 0, c = i % w; return (c > 0 && v[i - 1] > 0 !== s) || (c < w - 1 && v[i + 1] > 0 !== s) || (i >= w && v[i - w] > 0 !== s) || (i < n - w && v[i + w] > 0 !== s); };
+  const toLand = distanceTo((i) => z[i] > 0, w, h, dx, dz), core = new Uint8Array(n), stack: number[] = [], add = (i: number) => { if (!core[i] && toLand[i] > reach) { core[i] = 1; stack.push(i); } };
+  for (let r = 0; r < h; r++) add(r * w); while (stack.length) { const i = stack.pop()!, c = i % w; if (c) add(i - 1); if (c < w - 1) add(i + 1); if (i >= w) add(i - w); if (i < n - w) add(i + w); }
+  const toCore = distanceTo((i) => core[i] === 1, w, h, dx, dz), oz = new Float32Array(n), limit = reach + Math.max(dx, dz); for (let i = 0; i < n; i++) oz[i] = z[i] <= 0 && toCore[i] > limit ? 0.5 : z[i];
+  const toEdge = distanceTo(edge(oz), w, h, dx, dz), slope = new Float32Array(n), px = new Uint16Array(n * 2), half = THREE.DataUtils.toHalfFloat;
+  for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) { const i = r * w + c; slope[i] = Math.hypot((z[i + 1] - z[i - 1]) / (2 * dx), (z[i + w] - z[i - w]) / (2 * dz)); }
+  const flat = boxBlur(slope, w, h, Math.max(1, Math.round(420 / dx)));
+  for (let i = 0; i < n; i++) { const c = i % w, r = (i / w) | 0; let s = (oz[i] > 0 ? 1 : -1) * (toEdge[i] + dx * 0.5);
+    if (Math.abs(s) < 1.6 * dx && c && r && c < w - 1 && r < h - 1) { const q = Math.hypot((oz[i + 1] - oz[i - 1]) / (2 * dx), (oz[i + w] - oz[i - w]) / (2 * dz)); s = Math.sign(s) * Math.min(Math.abs(s), Math.abs(oz[i]) / Math.max(q, 1e-4)); } // place the 0 m crossing within its cell
+    px[i * 2] = half(Math.min(60000, Math.max(-60000, s))); px[i * 2 + 1] = half(1 - smooth(0.018, 0.06, flat[i])); }
+  const tex = new THREE.DataTexture(px, w, h, THREE.RGFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; return { open: { ...g, z: oz }, tex };
 }
 
 /** The 0 m contour of a grid as polylines (marching squares). Short loops such as ponds are dropped. */
@@ -211,7 +313,7 @@ export class Patch {
   constructor(readonly dem: Dem, readonly k: number, readonly cx: number, readonly cz: number, out: [number, number], mat: THREE.Material, pad: Pad | null) {
     const n = (this.n = dem.mobile ? 176 : 352), H = (this.half = dem.mobile ? 80 : 105), t = dem.tiles[k]!, a = dem.mobile ? 0.17 : 0.2, ax = (this.ax = new Float32Array(n)), ve = dem.ve;
     for (let i = 0; i < n; i++) { const u = (i / (n - 1)) * 2 - 1; ax[i] = H * (a * u + (1 - a) * u * Math.abs(u) ** 2.4); }
-    const y = (this.y = new Float32Array(n * n)), pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
+    const y = (this.y = new Float32Array(n * n)), pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), lo = new Float32Array(n * n * 2);
     const [ox, oz] = out, tx = -oz, tz = ox, base = (x: number, z: number) => dem.tileCubic(t, x, z) * ve;
     const rough = (lx: number, lz: number) => {
       const x = cx + lx, z = cz + lz, b = base(x, z), gx = (base(x + 5, z) - b) / 5, gz = (base(x, z + 5) - b) / 5, ang = Math.atan(Math.hypot(gx, gz)) * 57.3;
@@ -235,13 +337,13 @@ export class Patch {
         const px = cx + lx - pad.x, pz = cz + lz - pad.z, d = Math.hypot(px, pz) * (1 + 0.28 * noise(lx / 2.1 + 9, lz / 2.1)), e = px * ox + pz * oz;
         const w = 1 - smooth(pad.r, pad.r * 1.9 + 1.2, d); if (w > 0) h += (yc - e * (pad.tilt ?? 0.06) + fbm(lx / 2.6, lz / 2.6, 3) * 0.055 - h) * w;
       }
-      y[i] = h; pos.set([lx, h, lz], i * 3);
+      y[i] = h; pos.set([lx, h, lz], i * 3); lo[i * 2] = dem.baseElev(cx + lx, cz + lz) * ve; lo[i * 2 + 1] = dem.elev(cx + lx, cz + lz, k) * ve;
     }
     for (let r = 0, i = 0; r < n; r++) for (let c = 0; c < n; c++, i++) {
       const c0 = Math.max(0, c - 1), c1 = Math.min(n - 1, c + 1), r0 = Math.max(0, r - 1), r1 = Math.min(n - 1, r + 1);
       const gx = (y[r * n + c1] - y[r * n + c0]) / (ax[c1] - ax[c0]), gz = (y[r1 * n + c] - y[r0 * n + c]) / (ax[r1] - ax[r0]), l = 1 / Math.hypot(gx, 1, gz); nor.set([-gx * l, l, -gz * l], i * 3);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(indexGrid(n, n));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aLo', new THREE.BufferAttribute(lo, 2)); g.setIndex(indexGrid(n, n));
     this.mesh = new THREE.Mesh(g, mat); this.mesh.position.set(cx, 0, cz); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.visible = false;
   }
   contains(x: number, z: number) { return Math.max(Math.abs(x - this.cx), Math.abs(z - this.cz)) < this.half - 0.5; }
@@ -256,13 +358,14 @@ export class Patch {
 export class Terrain {
   readonly group = new THREE.Group(); readonly axis: THREE.Line;
   /** The 0 m line along the coast, shown while the water is away. */
-  readonly shore = new THREE.Group(); private shoreMat: LineMaterial; private shade = new Map<number, [THREE.Texture, THREE.Texture]>();
+  readonly shore = new THREE.Group(); private shoreMats: { m: LineMaterial; k: number }[] = []; private shade = new Map<number, [THREE.Texture, THREE.Texture]>();
   private tiles = new Map<number, THREE.Mesh>(); readonly patches = new Map<number, Patch>();
-  private morph = { value: 0 }; private rect = { value: new THREE.Vector4(0, 0, -1, -1) }; private hole = { value: new THREE.Vector4(0, 0, -1, -1) };
+  private morph = { value: 0 }; private grow = { value: 0 }; private org = { value: new THREE.Vector2() }; private rect = { value: new THREE.Vector4(0, 0, -1, -1) }; private hole = { value: new THREE.Vector4(0, 0, -1, -1) };
   readonly shared: Record<string, THREE.IUniform>; private tileMat: THREE.Material; private patchMat: THREE.Material;
   active = -1; private patch: Patch | null = null;
   constructor(private dem: Dem, readonly maps: SurfaceMaps) {
-    this.shared = { tRelief: { value: reliefTexture(dem.near) }, tFar: { value: reliefTexture(dem.far) }, tShade: { value: null }, tShadeFar: { value: null }, uFar: { value: new THREE.Vector4(dem.far.x0, dem.far.z0, dem.far.x1, dem.far.z1) }, uBox: { value: new THREE.Vector4(dem.x0, dem.z0, dem.x1, dem.z1) }, uRect: this.rect, uHole: this.hole, uMorph: this.morph };
+    const cn = coast(dem.near, 150), cf = coast(dem.far, 400);
+    this.shared = { tRelief: { value: reliefTexture(dem.near) }, tFar: { value: reliefTexture(dem.far) }, tShade: { value: null }, tShadeFar: { value: null }, uFar: { value: new THREE.Vector4(dem.far.x0, dem.far.z0, dem.far.x1, dem.far.z1) }, uBox: { value: new THREE.Vector4(dem.x0, dem.z0, dem.x1, dem.z1) }, uRect: this.rect, uHole: this.hole, uMorph: this.morph, uGrow: this.grow, uOrg: this.org, tLand: { value: cn.tex }, tLandFar: { value: cf.tex } };
     const low = dem.mobile, mk = (k: Kind) => groundMaterial(k, maps, this.shared, { low }); this.tileMat = mk('tile'); this.patchMat = mk('patch');
     // One continuous mesh: the detailed box at full density, then the surroundings at growing spacing. No joins, so no seams.
     const side = low ? 56 : 120, X = meshAxis(dem.w, dem.x0, dem.x1, dem.far.x0, dem.far.x1, side), Z = meshAxis(dem.h, dem.z0, dem.z1, dem.far.z0, dem.far.z1, side), w = X.length, h = Z.length, pos = new Float32Array(w * h * 3), cl = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -274,29 +377,38 @@ export class Terrain {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(indexGrid(w, h)); g.computeVertexNormals();
     const base = new THREE.Mesh(g, mk('region')); base.frustumCulled = false; this.group.add(base);
     this.axis = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ffb65c', transparent: true, opacity: 0.8, fog: false })); this.axis.frustumCulled = false; this.axis.visible = false; this.group.add(this.axis); this.updateAxis();
-    this.shoreMat = new LineMaterial({ color: '#fdf6e4', linewidth: low ? 1.5 : 1.8, transparent: true, depthWrite: false });
-    const inside = (x: number, z: number) => x > dem.x0 && x < dem.x1 && z > dem.z0 && z < dem.z1;
-    for (const l of [...shoreline(dem.near, 8, () => true), ...shoreline(dem.far, 25, (x, z) => !inside(x, z) && x > dem.x0 - 60000 && x < dem.x1 + 60000 && z > dem.z0 - 45000 && z < dem.z1 + 60000)]) { const m = new Line2(new LineGeometry().setPositions(l.flatMap((p) => [p.x, 18, p.y])), this.shoreMat); m.frustumCulled = false; m.renderOrder = 3; this.shore.add(m); }
+    // The open coast: a pale line on a dark casing. Sloughs and harbours get a finer, fainter line, so the coast stays legible.
+    const line = (color: string, linewidth: number, k: number) => { const m = new LineMaterial({ color, linewidth, transparent: true, depthWrite: false });
+      m.onBeforeCompile = (s) => { s.uniforms.uCamY = G.uCamY;
+        s.vertexShader = s.vertexShader.replace('void main() {', 'uniform float uCamY; varying float vHaze;\nvoid main() {')
+          .replace('gl_Position = clip;', 'clip.z += projectionMatrix[3][2]*.004; /* win depth ties against ground within 0.4% of the distance */ { float cy=max(uCamY,1.), x=clip.w*8000.*(1.-exp(-cy/8000.))/cy/70000.; vHaze=exp(-x*x); } gl_Position = clip;');
+        s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vHaze;\nvoid main() {').replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', 'gl_FragColor = vec4( diffuseColor.rgb, alpha*vHaze );'); }; this.shoreMats.push({ m, k }); return m; };
+    const casing = line('#1d2a30', low ? 3.6 : 4.6, 0.5), main = line('#fffaf0', low ? 1.6 : 2.1, 0.98), fine = line('#e9efe6', low ? 0.8 : 1, 0.5);
+    const inside = (x: number, z: number) => x > dem.x0 && x < dem.x1 && z > dem.z0 && z < dem.z1, near = dem.near, dxn = (near.x1 - near.x0) / (near.w - 1), dzn = (near.z1 - near.z0) / (near.h - 1);
+    const inlet = (x: number, z: number) => { const i = Math.round((z - near.z0) / dzn) * near.w + Math.round((x - near.x0) / dxn), a = near.z, b = cn.open.z; return [i, i + 1, i + near.w, i + near.w + 1].some((j) => a[j] !== b[j]); };
+    const draw = (l: THREE.Vector2[], mats: LineMaterial[]) => { const g = new LineGeometry().setPositions(l.flatMap((p) => [p.x, 8, p.y])); mats.forEach((m) => { const o = new Line2(g, m); o.frustumCulled = false; o.renderOrder = m === casing ? 3 : 4; this.shore.add(o); }); };
+    for (const l of [...shoreline(cn.open, 8, () => true), ...shoreline(cf.open, 25, (x, z) => !inside(x, z) && x > dem.x0 - 60000 && x < dem.x1 + 60000 && z > dem.z0 - 45000 && z < dem.z1 + 60000)]) draw(l, [casing, main]);
+    for (const l of shoreline(near, 2.5, inlet)) draw(l, [fine]);
     this.group.add(this.shore); this.setShade();
   }
   /** Use (and on first use, compute) the sun shadows for the current vertical scale. */
   setShade() {
     const { dem } = this; let s = this.shade.get(dem.ve);
-    if (!s) { const F = shadowGrid(dem.far, dem.ve), f = { ...dem.far, z: F }, N = shadowGrid(dem.near, dem.ve, (z) => sample(f, dem.x0, z)); s = [shadowTexture(N, dem.near.w, dem.near.h), shadowTexture(F, dem.far.w, dem.far.h)]; this.shade.set(dem.ve, s); }
+    if (!s) { const F = shadowGrid(dem.far, dem.ve), f = { ...dem.far, z: F }, N = shadowGrid(dem.near, dem.ve, (z) => sample(f, dem.x0, z)); s = [shadowTexture(N, dem.near), shadowTexture(F, dem.far)]; this.shade.set(dem.ve, s); }
     this.shared.tShade.value = s[0]; this.shared.tShadeFar.value = s[1];
   }
-  setShore(opacity: number) { this.shore.visible = opacity > 0.01; this.shoreMat.opacity = opacity * 0.9; }
+  setShore(opacity: number) { this.shore.visible = opacity > 0.01; for (const { m, k } of this.shoreMats) m.opacity = opacity * k; }
   updateAxis() { const d = this.dem; this.axis.geometry.dispose(); this.axis.geometry = new THREE.BufferGeometry().setFromPoints(d.thalweg.map((p) => new THREE.Vector3(p.x, Math.max(p.elev, d.baseElev(p.x, p.z)) * d.ve + 45, p.z))); }
   private tile(k: number) {
     let m = this.tiles.get(k); if (m) return m;
-    const { dem } = this, t = dem.tiles[k]!, n = t.n, H = t.half, st = (2 * H) / (n - 1), pos = new Float32Array(n * n * 3), hi = new Float32Array(n * n), nor = new Float32Array(n * n * 3);
+    const { dem } = this, t = dem.tiles[k]!, n = t.n, H = t.half, st = (2 * H) / (n - 1), pos = new Float32Array(n * n * 3), hi = new Float32Array(n * n), inn = new Float32Array(n * n), nor = new Float32Array(n * n * 3);
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const i = r * n + c, lx = -H + c * st, lz = -H + r * st, x = t.cx + lx, z = t.cz + lz, b = dem.baseElev(x, z), f = dem.tileBlend(t, x, z);
-      pos.set([lx, b, lz], i * 3); hi[i] = b + (t.z[i] - b) * f;
+      pos.set([lx, b, lz], i * 3); hi[i] = b + (t.z[i] - b) * f; inn[i] = f;
       const q = (rr: number, cc: number) => t.z[Math.min(n - 1, Math.max(0, rr)) * n + Math.min(n - 1, Math.max(0, cc))], gx = (q(r, c + 1) - q(r, c - 1)) / (2 * st), gz = (q(r + 1, c) - q(r - 1, c)) / (2 * st), l = 1 / Math.hypot(gx, 1, gz);
       nor.set([-gx * l, l, -gz * l], i * 3);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aHi', new THREE.BufferAttribute(hi, 1)); g.setIndex(indexGrid(n, n));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aHi', new THREE.BufferAttribute(hi, 1)); g.setAttribute('aIn', new THREE.BufferAttribute(inn, 1)); g.setIndex(indexGrid(n, n));
     m = new THREE.Mesh(g, this.tileMat); m.position.set(t.cx, 0, t.cz); m.frustumCulled = false; m.visible = false; this.tiles.set(k, m); this.group.add(m); return m;
   }
   makePatch(k: number, cx: number, cz: number, out: [number, number], pad: Pad | null) {
@@ -304,19 +416,20 @@ export class Terrain {
   }
   /** Build a tile mesh ahead of its first use. */
   prebuild(k: number) { if (this.dem.tiles[k]) this.tile(k); }
-  /** Show detail for stop tile k (or none). morph eases the tile in; the near patch appears once it is fully in. */
+  /** Show detail for stop tile k (or none). morph eases the tile in; the near patch then grows out of it. */
   setTile(k: number, morph: number) {
     if (k >= 0 && !this.dem.tiles[k]) k = -1;
     this.morph.value = morph;
     if (k !== this.active) {
       if (this.active >= 0) this.tile(this.active).visible = false;
       this.active = k;
-      if (k >= 0) { const t = this.dem.tiles[k]!, H = t.half - 12; this.tile(k).visible = true; this.rect.value.set(t.cx - H, t.cz - H, t.cx + H, t.cz + H); } else this.rect.value.set(0, 0, -1, -1);
+      if (k >= 0) { const t = this.dem.tiles[k]!, H = t.half * 0.981; /* the tile is flush with the regional mesh beyond 0.98, so the two overlap there and no crack can open */ this.tile(k).visible = true; this.rect.value.set(t.cx - H, t.cz - H, t.cx + H, t.cz + H); } else this.rect.value.set(0, 0, -1, -1);
     }
-    const p = k >= 0 && morph > 0.999 ? this.patches.get(k) ?? null : null;
+    this.grow.value = smooth(0.55, 0.99, morph);
+    const p = k >= 0 && this.grow.value > 0 ? this.patches.get(k) ?? null : null;
     if (p !== this.patch) {
       if (this.patch) this.patch.mesh.visible = false; this.patch = p;
-      if (p) { p.mesh.visible = true; const q = p.half - 1.5; this.hole.value.set(p.cx - q, p.cz - q, p.cx + q, p.cz + q); } else this.hole.value.set(0, 0, -1, -1);
+      if (p) { p.mesh.visible = true; this.org.value.set(p.cx % 665.6, p.cz % 665.6); /* a whole number of texture repeats from the world origin */ const q = p.half * 0.965; /* likewise, the patch is flush beyond 0.96 */ this.hole.value.set(p.cx - q, p.cz - q, p.cx + q, p.cz + q); } else this.hole.value.set(0, 0, -1, -1);
     }
   }
   /** Ground height in world units, including procedural detail where a near patch exists. */
