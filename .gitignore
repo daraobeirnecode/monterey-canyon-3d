@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data-raw/
+frames-tmp/
+claude-run.log
+PROMPT.txt
+run-claude.ps1
+.env*
+.venv/
+*.laz
+*.las
+*.gdb
+*.aprx
+*.log

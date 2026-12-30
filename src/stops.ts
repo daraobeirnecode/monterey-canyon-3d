@@ -1,0 +1,189 @@
+import type { CreatureId } from './creatures';
+
+export interface Source { label: string; url: string }
+export interface Creature { id: CreatureId; name: string; latin: string; facts: [string, string][]; note: string; source: Source }
+export interface Placement { id: CreatureId; at: [number, number, number]; atPhone?: [number, number, number]; yaw: number; scale: number; ground?: number }
+export interface Stop {
+  title: string; depth: number; zone: string; text: string;
+  creatures: Creature[]; sources: Source[];
+  /** Camera placement: az in degrees from the up-canyon direction (from the open-canyon direction on bench stops). */
+  view: { az: number; dist: number; lift: number; phoneDist?: number; /** focus height above the seafloor (floor stops) */ h?: number };
+  place: Placement[];
+}
+
+const canyonPage: Source = { label: 'MBARI: Monterey Canyon', url: 'https://www.mbari.org/know-your-ocean/monterey-canyon/' };
+const animal = (slug: string, name: string): Source => ({ label: `MBARI: ${name}`, url: `https://www.mbari.org/animal/${slug}/` });
+
+export const ILLUSTRATION_NOTE = 'Stylized 3D illustration \u2022 Representative habitat & depth';
+
+export const STOPS: Stop[] = [
+  {
+    title: 'Above Monterey Bay', depth: -420, zone: 'Surface / Coastline',
+    text: 'The bay curves from Santa Cruz past Moss Landing to the Monterey Peninsula. Beneath it lies Monterey Canyon, one of the deepest submarine canyons on the U.S. West Coast. Its walls, trenches and meanders rival the Grand Canyon in size.',
+    creatures: [], sources: [canyonPage],
+    view: { az: 0, dist: 0, lift: 0 }, place: [],
+  },
+  {
+    title: 'The Plunge: Canyon Head off Moss Landing', depth: 80, zone: 'Sunlit / Epipelagic Zone',
+    text: 'The canyon begins within a few hundred meters of shore. Waves carry sand along the coast and pile it up here. When it slumps, turbidity currents rush down the axis, carrying sediment and carbon to the deep sea.',
+    creatures: [],
+    sources: [canyonPage, { label: 'USGS: Monterey Canyon and vicinity (OFR 2016-1072)', url: 'https://pubs.usgs.gov/publication/ofr20161072' }],
+    view: { az: 172, dist: 6, lift: 0 },
+    place: [{ id: 'sediment', at: [0, 0, 0], yaw: 0, scale: 1, ground: 0 }],
+  },
+  {
+    title: 'Upper Canyon & Mucus Palaces', depth: 280, zone: 'Upper Twilight / Mesopelagic Zone',
+    text: 'Sunlight is already failing. Here a tadpole-like tunicate spins a house of mucus around itself and filters sinking particles from the water.',
+    creatures: [{
+      id: 'larvacean', name: 'Giant larvacean', latin: 'Bathochordaeus charon',
+      facts: [['Size', 'up to about 9 cm'], ['First described', '1900']],
+      note: 'It builds an intricate, translucent mucus \u201chouse\u201d to filter food. MBARI collected one in Monterey Bay a century after the 1900 description, the first definitive record since then.',
+      source: { label: 'MBARI: Rediscovery of a prevalent deep-sea animal', url: 'https://www.mbari.org/news/taking-a-closer-look-leads-to-rediscovery-of-a-prevalent-deep-sea-animal/' },
+    }],
+    sources: [],
+    view: { az: 12, dist: 2.3, lift: 0.12, phoneDist: 3.5 },
+    place: [{ id: 'larvacean', at: [0, 0, 0], yaw: 25, scale: 0.56 }],
+  },
+  {
+    title: 'Twilight Canyon Walls', depth: 580, zone: 'Twilight / Mesopelagic Zone',
+    text: 'Only a faint blue glow filters down between the canyon walls. The barreleye hangs almost motionless and watches for silhouettes overhead.',
+    creatures: [{
+      id: 'barreleye', name: 'Barreleye fish', latin: 'Macropinna microstoma',
+      facts: [['Depth', '460\u2013800 m'], ['Size', 'up to 15 cm']],
+      note: 'Its tubular eyes rotate inside a transparent head. Green lenses help it tell faint sunlight from the bioluminescence of its prey.',
+      source: animal('barreleye-fish', 'Barreleye fish'),
+    }],
+    sources: [],
+    view: { az: -14, dist: 1.9, lift: 0.1, phoneDist: 3.0 },
+    place: [{ id: 'barreleye', at: [0, 0, 0], yaw: 28, scale: 0.5 }],
+  },
+  {
+    title: 'The Oxygen Minimum Zone', depth: 750, zone: 'Twilight / Oxygen Minimum Zone',
+    text: 'Oxygen falls to a fraction of its surface level. Few predators can hunt here, so slow, low-energy animals do well.',
+    creatures: [
+      {
+        id: 'vampire', name: 'Vampire squid', latin: 'Vampyroteuthis infernalis',
+        facts: [['Depth', '600\u2013900 m'], ['Size', 'up to 30 cm']],
+        note: 'Neither vampire nor squid, it is the last survivor of an ancient cephalopod group. It collects marine snow with two long, sticky filaments.',
+        source: animal('vampire-squid', 'Vampire squid'),
+      },
+      {
+        id: 'comb', name: 'Bloody-belly comb jelly', latin: 'Lampocteis cruentiventer',
+        facts: [['Depth', '250\u20131,500 m'], ['Size', 'up to 16 cm']],
+        note: 'Red is nearly invisible in the deep sea, so its crimson stomach hides the glow of bioluminescent prey.',
+        source: animal('bloody-belly-comb-jelly', 'Bloody-belly comb jelly'),
+      },
+    ],
+    sources: [],
+    view: { az: 10, dist: 2.3, lift: 0.1, phoneDist: 3.3 },
+    place: [
+      { id: 'vampire', at: [-0.38, -0.03, 0], atPhone: [-0.06, 0.36, 0], yaw: 35, scale: 0.42 },
+      { id: 'comb', at: [0.62, 0.14, 0.15], atPhone: [0.12, -0.52, -0.1], yaw: -20, scale: 0.34 },
+    ],
+  },
+  {
+    title: 'Cold-Seep Clam Fields', depth: 880, zone: 'Twilight / Canyon Wall Bench',
+    text: 'Sulfide-rich fluid seeps from the seafloor and feeds a community that needs no sunlight. Surveys found cold seeps at three sites in Monterey Bay between 600 and 1,000 m.',
+    creatures: [{
+      id: 'clams', name: 'Vesicomyid clams & bacterial mats', latin: 'Calyptogena spp. & Beggiatoa',
+      facts: [['Seep depth', '600\u20131,000 m'], ['Energy', 'chemosynthesis']],
+      note: 'Clams packed into the mud live among pale mats of chemosynthetic bacteria. Both depend on chemistry in the seeping fluid instead of light.',
+      source: { label: 'Barry et al. (1996), Deep-Sea Research I 43: 1739\u20131762', url: 'https://doi.org/10.1016/S0967-0637(96)00075-1' },
+    }],
+    sources: [],
+    view: { az: 38, dist: 2.1, lift: 0.85, h: 0.1, phoneDist: 3.1 },
+    place: [{ id: 'clams', at: [0, 0, 0], yaw: 0, scale: 0.62, ground: 0 }],
+  },
+  {
+    title: 'Old-Growth Coral Slopes', depth: 1080, zone: 'Upper Midnight / Bathypelagic Zone',
+    text: 'Sunlight ends. On rocky slopes, corals reach into the current to catch drifting food, and colonial predators hunt in the open water beside them.',
+    creatures: [
+      {
+        id: 'coral', name: 'Bubblegum coral', latin: 'Paragorgia arborea',
+        facts: [['Depth', '50\u20131,800 m'], ['Size', 'up to 3 m tall']],
+        note: 'It grows about 1 cm a year, so the largest colonies are hundreds of years old or more: the old-growth forests of the ocean.',
+        source: animal('bubblegum-coral', 'Bubblegum coral'),
+      },
+      {
+        id: 'siphonophore', name: 'Red siphonophore', latin: 'Marrus claudanielis',
+        facts: [['Depth', '500\u20131,500 m'], ['Size', 'up to 30 cm']],
+        note: 'It is a colony of specialized units working as one animal. Swimming bells propel it. MBARI researchers and collaborators described it in 2005.',
+        source: animal('red-siphonophore', 'Red siphonophore'),
+      },
+    ],
+    sources: [],
+    view: { az: -42, dist: 2.7, lift: 0.35, phoneDist: 3.9, h: 0.72 },
+    place: [
+      { id: 'coral', at: [-0.3, 0, 0.1], atPhone: [-0.12, 0, 0.1], yaw: 0, scale: 0.85, ground: 0 },
+      { id: 'siphonophore', at: [0.6, 0.34, -0.2], atPhone: [0.18, 0.76, -0.3], yaw: 24, scale: 0.36 },
+    ],
+  },
+  {
+    title: 'The 53-Month Brood Ledge', depth: 1400, zone: 'Midnight / Bathypelagic Zone',
+    text: 'Near MBARI\u2019s Midwater 1 site, researchers found one octopus guarding her eggs on a rock face. They returned 18 times, and she was always there.',
+    creatures: [{
+      id: 'octopus', name: 'Warty deep-sea octopus', latin: 'Graneledone boreopacifica',
+      facts: [['Depth', '90\u20133,000 m'], ['Size', 'up to 81 cm']],
+      note: 'She brooded about 160 eggs from May 2007 to September 2011. At 53 months, it is the longest egg-brooding period known for any animal (Robison et al., 2014).',
+      source: animal('warty-deep-sea-octopus', 'Warty deep-sea octopus'),
+    }],
+    sources: [
+      { label: 'MBARI: Octopus broods eggs for over four years', url: 'https://www.mbari.org/news/deep-sea-octopus-broods-eggs-for-over-four-years-longer-than-any-known-animal/' },
+      { label: 'Robison et al. (2014), PLOS ONE', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4116195/' },
+    ],
+    view: { az: 24, dist: 2.2, lift: 0.3, h: 0.56, phoneDist: 3.1 },
+    place: [{ id: 'octopus', at: [0, 0, 0], yaw: 68, scale: 0.62, ground: 0 }],
+  },
+  {
+    title: 'Abyssal Ambush Midwater', depth: 2100, zone: 'Midnight / Bathypelagic Zone',
+    text: 'More than two kilometers down, the only light comes from living things. Some animals drift like curtains. Others hide in ultra-black skin and wait.',
+    creatures: [
+      {
+        id: 'phantom', name: 'Giant phantom jelly', latin: 'Stygiomedusa gigantea',
+        facts: [['Depth', 'surface\u20136,700 m'], ['Size', 'bell over 1 m, arms to 10 m']],
+        note: 'It trails four ribbon-like oral arms. MBARI has logged thousands of ROV dives and seen it only nine times.',
+        source: animal('giant-phantom-jelly', 'Giant phantom jelly'),
+      },
+      {
+        id: 'dragonfish', name: 'Dragonfish', latin: 'family Stomiidae, e.g. Idiacanthus antrostomus',
+        facts: [['Depth', 'surface\u20134,500 m'], ['Size', 'up to 50 cm']],
+        note: 'Its skin is among the blackest blacks known in nature. Some species dangle a luminescent lure from the chin to draw prey close.',
+        source: animal('dragonfish', 'Dragonfish'),
+      },
+    ],
+    sources: [],
+    view: { az: -10, dist: 3.6, lift: -0.15, phoneDist: 4.9 },
+    place: [
+      { id: 'phantom', at: [-0.62, 0.62, 0.7], atPhone: [-0.12, 0.92, 0.5], yaw: 20, scale: 0.62 },
+      { id: 'dragonfish', at: [0.55, -0.3, -0.75], atPhone: [0.12, -0.62, -0.9], yaw: 30, scale: 0.5 },
+    ],
+  },
+  {
+    title: 'Whale Fall on the Deep Floor', depth: 2950, zone: 'Lower Midnight / Deep Canyon & Fan',
+    text: 'A dead whale can feed the deep floor for years. MBARI discovered bone-eating worms in 2002 on a carcass almost 3,000 m down in this canyon, and announced them in 2004.',
+    creatures: [
+      {
+        id: 'whalefall', name: 'Osedax bone-eating worms', latin: 'Osedax spp.',
+        facts: [['Found', '2002, almost 3,000 m'], ['Known here', '15 species']],
+        note: 'Red-plumed worms devour the bones, joined by bone-eating Rubyspira snails. Whale falls here may decompose in under 10 years (Lundsten et al., 2010).',
+        source: { label: 'MBARI: Life histories of dead whales', url: 'https://www.mbari.org/news/fleshing-out-the-life-histories-of-dead-whales/' },
+      },
+      {
+        id: 'angler', name: 'Deep-sea anglerfish', latin: 'order Lophiiformes',
+        facts: [['Depth', '300\u20134,000 m'], ['Size', 'up to 1.2 m']],
+        note: 'A sac of glowing bacteria, the esca, lures small fishes and crustaceans toward its mouth. Ultra-black skin hides the rest of the fish.',
+        source: animal('deep-sea-anglerfish', 'Deep-sea anglerfish'),
+      },
+    ],
+    sources: [],
+    view: { az: 20, dist: 3.0, lift: 0.62, phoneDist: 5.0, h: 0.4 },
+    place: [
+      { id: 'whalefall', at: [0, 0, 0.1], atPhone: [-0.2, 0, 0.1], yaw: 32, scale: 0.68, ground: 0 },
+      { id: 'angler', at: [0.55, 0.42, -0.35], atPhone: [0.1, 0.82, -0.4], yaw: 155, scale: 0.27 },
+    ],
+  },
+];
+
+export const allSources = (s: Stop): Source[] => [...s.creatures.map((c) => c.source), ...s.sources];
+export const depthText = (s: Stop) => (s.depth < 0 ? `~${-s.depth} m above the bay` : `~${s.depth.toLocaleString('en-US')} m depth`);
+export const zoneOf = (depth: number) => (depth < 0 ? 'Above Bay' : depth < 200 ? 'Sunlit' : depth < 1000 ? 'Twilight' : 'Midnight');
