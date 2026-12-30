@@ -14,9 +14,10 @@ npm run data       # rebuild public/data from NOAA and GMRT (add -- --refresh to
 Playwright needs its browser once: `npx playwright install chromium`. On a machine without a GPU, set `SOFTWARE_GL=1` for `verify` and `record`.
 
 - **Deep links:** `?tour=1&stop=N`, where N is 0 (drained overview) to 9 (whale fall). Add `&water=0` or `&water=1` to drain or fill the bay.
-- **Keys:** arrow keys change stops, Space plays or pauses, Escape leaves Free Explore.
+- **Keys:** in the tour, arrow keys change stops and Space plays or pauses. In Free Explore, WASD or arrows move, Q and E sink and rise, Shift goes faster, and Escape returns to the tour.
 - **Water:** drained at stop 0, on at stops 1 to 9. Pressing the Water toggle overrides that everywhere until it is pressed again. A press that returns the current stop to its own default restores the automatic behavior.
-- **Whole canyon:** in Free Explore, flies out to the coastline view.
+- **Free Explore bar:** Canyon Overview (Drained), Fly Along Canyon, Rim / Floor, and Reset View. The overview drains the bay only while it is on screen.
+- **Profile and map:** select a dot to open that stop, or any other point to fly there.
 - **View options:** `1x True scale` (default) or `2.5x Exaggerated` vertical scale, depth contours (off by default), and a canyon profile that switches to a map.
 
 ## Data

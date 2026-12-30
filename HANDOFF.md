@@ -1,40 +1,27 @@
 # HANDOFF
-Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6)
+Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 lane 3 (navigation)
 
 ## Current Status
-Version 4 is complete and runs locally. It merges five specialist lanes into `main`. The app still opens at Stop 0 with the bay drained, showing the whole canyon from Santa Cruz, Moss Landing and Monterey down to the deep floor. It has not been pushed or deployed.
+Branch `v5/nav` holds the navigation lane of the version 5 upgrade. It is finished and committed locally, but not merged with the other three lanes (`v5/cinema`, `v5/fauna`, `v5/terrain`). Nothing has been pushed or deployed.
 
 ## Last Completed
-What each lane added:
-- **Terrain:** inferred land cover, a clear 0 m shoreline, layered canyon walls, no seams between detail tiles.
-- **Fauna:** all 12 creature scenes reworked, plus 11 real photos with credit and license (`src/media.ts`).
-- **Optics:** lower sun and stronger relief in the drained bay, a real Snell's window, a moving waterline during the refill, ROV lamp cones.
-- **Story:** clearer depth scale, readable profile and map, card copy checked against its sources.
-- **Mobile:** three-height bottom sheet, landscape and tablet layouts, no blur on touch devices.
+- **Profile and map:** each stop dot is a button with `data-stop-index`. Any other point flies there in Free Explore. Hovering shows the stop name, or the distance and floor depth.
+- **Free Explore bar:** Canyon Overview (Drained), Fly Along Canyon, Rim / Floor, Reset View, plus a hint line that can be closed. The overview drains the bay only while it is on screen.
+- **Camera (`src/nav.ts`):** smooth zoom toward the pointer, WASD and arrow movement, and a limit that keeps the camera above the seafloor. Tour flights in `main.ts` have the same limit. They used to dip up to 4.7 m below it.
+- **Phone card:** starts compact. The full card is shorter (54% of the screen), slides open, and the view moves so the animal stays visible above it.
+- **Names:** an animal's name moves below it when the space above is taken. This fixes the stacked names at stop 6, drained.
 
-Joined up at integration:
-- Photos show inside the expanded cards. The About panel explains them, and says rock layers and land cover are illustrative.
-- Names no longer overlap each other or slide under the phone sheet. Carmel Canyon now shows at 1280 px. "Deep fan" reads "To the deep fan".
-- Dark animals get a soft daylight fill when the water is drained, so they are no longer black silhouettes.
-- The dragonfish (stop 8) and most of the whale skull (stop 9) are clear of the panels at 1280 px.
-- Tablets use the lighter graphics tier. Rendering pauses while About is open.
-
-Checks: `npm run build` passes. `node scripts/verify.mjs` passes 506 of 506 on desktop and phone sizes, with no console or page errors (`verify-report.json`). A new `photos` group covers photo loading, credits, and the Water, scale and contour toggles at every stop. Speed is about 165 fps, which is this laptop's display limit.
-
-Videos and stills are in `C:\Users\darao\monterey-integrate\`.
+Checks: `npm run build` passes. All five `scripts/verify.mjs` groups pass, 506 of 506 checks in total. They were run separately because the other lanes were using the same GPU, so `verify-report.json` is still the version 4 report. A temporary Playwright script also checked the new controls. It is not in the repo.
 
 Known limits:
-- No real phone or tablet was tested. Touch, speed and notch spacing are emulated only.
-- Land cover and rock layers are plausible, not mapped.
-- No free photo was found for the vampire squid or the giant phantom jelly.
-- The phantom jelly is the weakest model. The dragonfish is hard to spot when drained.
-- On short phones (360 x 640) the opening is cramped.
+- No real phone was tested.
+- On phones the profile dots near the canyon head are close together, so their tap areas are narrow. The tour bar has full-size buttons for the same stops.
+- At stop 9 on a phone, the anglerfish is behind the inset while the card is fully open.
+- `scripts/verify.mjs` does not cover the new controls yet.
 
 ## Waiting on Dara
-- Review the videos and stills.
-- Try it on a real phone.
-- Barry et al. (1996): the card links to the DOI because the MBARI PDF could not be opened. Say if you have a working link.
-- Decide whether to publish.
+- Try the new controls on a real phone.
+- From version 4: review the videos and stills in `C:\Users\darao\monterey-integrate\`, send a working link for Barry et al. (1996) if you have one, and decide whether to publish.
 
 ## Next Exact Step
-Run `npm run dev -- --host`, open `http://<this laptop's address>:5173/?tour=1&stop=0` on a phone, press Next to watch the refill, open the card at stop 9 to see the photos, toggle Water at stop 7, and note any stutter or framing problems.
+Once all four lanes are committed, merge `v5/nav` into the integration branch. Expect conflicts in `src/main.ts` (labels, flight step, Free Explore) and `HANDOFF.md`. Then run `npm run build` and `node scripts/verify.mjs`.

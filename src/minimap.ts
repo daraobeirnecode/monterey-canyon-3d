@@ -1,4 +1,5 @@
 import type { Dem } from './data';
+import { Hotspots, type StopName } from './nav';
 
 type Name = readonly [text: string, lat: number, lon: number, align: CanvasTextAlign, wide?: boolean];
 const TOWNS: Name[] = [['Santa Cruz', 36.99, -122.03, 'center'], ['Moss Landing', 36.85, -121.735, 'right'], ['Monterey', 36.60, -121.735, 'right']];
@@ -7,20 +8,17 @@ const CANYONS: Name[] = [['Monterey Canyon', 36.455, -122.40, 'center'], ['Soque
 
 /** Small shaded-relief overview: coastline, canyon axis, stops, live camera. */
 export class Minimap {
-  private bg: HTMLCanvasElement; private ctx: CanvasRenderingContext2D; private w: number; private h: number;
-  constructor(private canvas: HTMLCanvasElement, private dem: Dem, private onPick: (i: number) => void) {
+  private bg: HTMLCanvasElement; private ctx: CanvasRenderingContext2D; private w: number; private h: number; private hots: Hotspots; private seen = 0;
+  constructor(private canvas: HTMLCanvasElement, private dem: Dem, names: StopName[], onPick: (i: number) => void, onPlace: (x: number, z: number) => void, private snap: (x: number, z: number) => [number, number]) {
     const asp = (dem.x1 - dem.x0) / (dem.z1 - dem.z0);
     this.h = 300; this.w = Math.round(this.h * asp);
     canvas.width = this.w * 2; canvas.height = this.h * 2;
     this.ctx = canvas.getContext('2d')!; this.bg = document.createElement('canvas');
     this.bg.width = this.w; this.bg.height = this.h; this.paint();
-    canvas.addEventListener('click', (e) => {
-      const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * this.w, y = ((e.clientY - r.top) / r.height) * this.h, u = this.w / r.width;
-      let best = -1, bd = 18 * u;
-      dem.meta.stops.forEach((s) => { const [a, b] = this.px(...dem.toXZ(s.subject.lat, s.subject.lon)); const d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; best = s.stop; } });
-      if (best > 0) this.onPick(best);
-    });
+    // A dot opens its stop. Anywhere else jumps there: onto the canyon axis when the point is near it.
+    this.hots = new Hotspots(canvas, names, onPick, (p) => onPlace(...this.world(p)), (p) => { const [x, z] = this.snap(...this.world(p)); return `Fly here, floor ${(Math.round(Math.max(0, -dem.baseElev(x, z)) / 10) * 10).toLocaleString('en-US')} m`; });
   }
+  private world(p: { x: number; y: number }): [number, number] { const d = this.dem, u = this.w / (this.canvas.clientWidth || this.w); return [d.x0 + ((p.x * u) / this.w) * (d.x1 - d.x0), d.z0 + ((p.y * u) / this.h) * (d.z1 - d.z0)]; }
   private px(x: number, z: number): [number, number] {
     const d = this.dem; return [((x - d.x0) / (d.x1 - d.x0)) * this.w, ((z - d.z0) / (d.z1 - d.z0)) * this.h];
   }
@@ -52,11 +50,13 @@ export class Minimap {
   }
   draw(cx: number, cz: number, fx: number, fz: number, stop: number) {
     const c = this.ctx, css = this.canvas.clientWidth || 200, u = this.w / css; // u = map units per CSS pixel, so type and dots keep their size
+    if (this.canvas.clientWidth && css !== this.seen) { this.seen = css; this.hots.layout(this.dem.meta.stops.map((s) => { const [x, y] = this.px(...this.dem.toXZ(s.subject.lat, s.subject.lon)); return { x: x / u, y: y / u }; })); }
     c.setTransform(2, 0, 0, 2, 0, 0); c.drawImage(this.bg, 0, 0); this.names(css, u);
     this.dem.meta.stops.forEach((s) => {
-      const [a, b] = this.px(...this.dem.toXZ(s.subject.lat, s.subject.lon)), on = s.stop === stop;
-      c.beginPath(); c.arc(a, b, (on ? 5 : css < 180 ? 2.4 : 3) * u, 0, 7); c.fillStyle = on ? '#ffb65c' : '#eaf7f8'; c.fill(); c.lineWidth = u; c.strokeStyle = '#04121d'; c.stroke();
+      const [a, b] = this.px(...this.dem.toXZ(s.subject.lat, s.subject.lon)), on = s.stop === stop, hot = s.stop === this.hots.hover;
+      c.beginPath(); c.arc(a, b, (hot ? 6 : on ? 5 : css < 180 ? 2.4 : 3) * u, 0, 7); c.fillStyle = on ? '#ffb65c' : '#eaf7f8'; c.fill(); c.lineWidth = (hot ? 2 : 1) * u; c.strokeStyle = hot ? '#ffb65c' : '#04121d'; c.stroke();
     });
+    this.hots.active(stop); if (this.hots.point) { const [a, b] = this.px(...this.snap(...this.world(this.hots.point))); c.beginPath(); c.arc(a, b, 5 * u, 0, 7); c.strokeStyle = '#ffb65c'; c.lineWidth = 2 * u; c.stroke(); }
     let [x, y] = this.px(cx, cz); x = Math.min(this.w - 6, Math.max(6, x)); y = Math.min(this.h - 6, Math.max(6, y));
     const a = Math.atan2(fz, fx);
     const g = c.createRadialGradient(x, y, 2, x, y, 52); g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');

@@ -20,6 +20,7 @@ import { UI } from './ui';
 import { Minimap } from './minimap';
 import { Profile } from './profile';
 import { ScaleBar } from './scalebar';
+import { FreeNav } from './nav';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), RAD = Math.PI / 180;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -134,7 +135,7 @@ async function start() {
 
   // ---- labels ----
   const labelRoot = document.querySelector<HTMLElement>('#labels')!;
-  interface Label { el: HTMLElement; at: () => THREE.Vector3; stop: number; id?: string }
+  interface Label { el: HTMLElement; at: () => THREE.Vector3; stop: number; id?: string; /** which of the places around the animal the name last used */ spot?: number }
   let labels: Label[] = [];
   const addLabel = (text: string, cls: string, stop: number, at: () => THREE.Vector3) => { const el = document.createElement('div'); el.className = `lb ${cls}`; el.innerHTML = `<span>${text}</span>`; labelRoot.append(el); labels.push({ el, at, stop }); };
   for (const [n, la, lo, h] of [['Santa Cruz', 36.962, -122.02, 20], ['Moss Landing', 36.804, -121.788, 10], ['Monterey', 36.603, -121.893, 20]] as const) addLabel(n, '', 0, () => ll(la, lo, h * dem.ve));
@@ -153,8 +154,10 @@ async function start() {
    * defaults apply. The first press of the Water toggle (or ?water=0 / ?water=1) overrides them, and the choice then
    * holds on every stop and in Free Explore until the toggle is pressed again. A press that brings the current stop
    * back to its own default clears the override, so the automatic drain and refill resume.
+   * Canyon Overview drains the bay only for as long as it is on screen: `borrowed` keeps the earlier choice, and the
+   * next move elsewhere brings it back, unless the toggle was pressed in between.
    */
-  let waterPref: boolean | null = null;
+  let waterPref: boolean | null = null, borrowed: { pref: boolean | null } | null = null;
   const waterDefault = (i: number) => i !== 0, waterOn = () => waterPref ?? waterDefault(stop), choose = (on: boolean) => { waterPref = on === waterDefault(stop) ? null : on; };
   /** drain runs from 0 (sea level at 0 m) to 1 (sea level below the deepest seafloor on the map). */
   let drain = 0, tide: { from: number; to: number; t: number; dur: number } | null = null;
@@ -166,17 +169,23 @@ async function start() {
   let flight: Flight | null = null;
   const look = V(), aim = V(), shift = { x: 0, y: 0 }; let focus = 3, lampK = 1, back = 1.5;
   const controls = new OrbitControls(camera, canvas);
-  controls.enabled = false; controls.enableDamping = !reduced; controls.dampingFactor = 0.07; controls.minDistance = 0.25; controls.maxDistance = 90000; controls.zoomSpeed = 1.1; controls.maxPolarAngle = Math.PI * 0.97;
+  controls.enabled = false; controls.enableDamping = !reduced;
+  const nearStop = (t: THREE.Vector3) => stop > 0 && !!frames[stop] && t.distanceTo(frames[stop].F) < 12;
+  const nav = new FreeNav(camera, canvas, controls, dem, { ground: (x, z) => terrain.ground(x, z), reduced: () => reduced, pinned: nearStop, changed: (n) => ui.nav(n) });
 
   const act = {
     go: (i: number) => { void goTo(i); }, next: () => { if (!exploring && stop < 9) void goTo(stop + 1); }, prev: () => { if (!exploring && stop > 0) void goTo(stop - 1); },
     play: () => { if (exploring) return; if (!playing && stop === 9 && !flight) void goTo(0); setPlaying(!playing); },
-    explore: (on: boolean) => { if (on !== exploring) setExplore(on); }, water: () => { choose(!waterOn()); setWater(pace.water); setUrl(); }, overview: () => overview(),
+    explore: (on: boolean) => { if (on !== exploring) setExplore(on); }, water: () => { borrowed = null; choose(!waterOn()); setWater(pace.water); setUrl(); }, overview: () => overview(),
+    along: () => { if (exploring) { giveBack(); nav.flyAlong(); } }, rim: () => { if (exploring) { giveBack(); nav.rimFloor(); } }, reset: () => resetView(),
     scale: (ve: number) => setScale(ve), contours: (on: boolean) => { contourT = on ? 1 : 0; if (reduced) contours = contourT; },
   };
   await Promise.all(['600 14px', '500 21px'].map((f) => document.fonts.load(`${f} "Barlow Semi Condensed"`))).catch(() => {});
   const ui = new UI(dem.meta, act), pick = (i: number) => { if (exploring) setExplore(false, i); else void goTo(i); };
-  const mini = new Minimap(document.querySelector('#mini')!, dem, pick), profile = new Profile(document.querySelector('#profile')!, dem, pick);
+  const names = STOPS.map((s, i) => ({ stop: i, title: s.title })).slice(1);
+  /** Insets, away from a dot: fly to that place in Free Explore. */
+  const jump = (go: () => void) => { if (loading) { setTimeout(() => jump(go), 60); return; } if (!exploring) setExplore(true, stop, false); giveBack(); go(); };
+  const mini = new Minimap(document.querySelector('#mini')!, dem, names, pick, (x, z) => jump(() => nav.to(x, z)), (x, z) => nav.snap(x, z)), profile = new Profile(document.querySelector('#profile')!, dem, names, pick, (km) => jump(() => nav.toKm(km)));
 
   function setPlaying(p: boolean) { playing = p; dwell = 0; ui.playing(p); ui.progress(0); }
   function setUrl() { const u = new URL(location.href); u.searchParams.set('tour', '1'); u.searchParams.set('stop', String(stop)); if (waterPref === null) u.searchParams.delete('water'); else u.searchParams.set('water', waterPref ? '1' : '0'); if (u.href !== location.href) history.replaceState(null, '', u); }
@@ -221,31 +230,39 @@ async function start() {
   function showCreatures(a: number, b: number) { placed.forEach((l, k) => l.forEach((p) => (p.group.visible = k === a || k === b))); }
 
   function setScale(ve: number) {
-    if (ve === dem.ve) return; const away = exploring || !!flight, y = camera.position.y / dem.ve, ty = controls.target.y / dem.ve; if (flight) { flight.end(); flight = null; }
+    if (ve === dem.ve) return; nav.stop(); const away = exploring || !!flight, y = camera.position.y / dem.ve, ty = controls.target.y / dem.ve; if (flight) { flight.end(); flight = null; }
     dem.ve = ve; G.uVE.value = ve; const k = terrain.active; terrain.resetPatches(); invalidate(); ui.scale(ve, stop);
     if (away && exploring) { prepare(stop); ensureCreatureLabels(stop); showCreatures(stop, -1); terrain.setTile(k, k >= 0 ? 1 : 0); const near = stop > 0 && poses[stop] && camera.position.distanceTo(controls.target) < 200; if (near) { camera.position.copy(poses[stop]!.pos); controls.target.copy(poses[stop]!.look); } else { camera.position.y = Math.abs(camera.position.y) > 3000 ? camera.position.y : y * ve; controls.target.y = ty * ve; } }
     else void goTo(stop, true);
   }
-  function setExplore(on: boolean, to = stop) {
+  /** settle: turn gently to the subject on the way in. Off when another flight follows at once. */
+  function setExplore(on: boolean, to = stop, settle = true) {
+    if (on && loading) { setTimeout(() => { if (!exploring) setExplore(on, to, settle); }, 60); return; }
     exploring = on; setPlaying(false); ui.explore(on); resizeShift();
-    if (on) { if (flight) { flight.end(); flight = null; terrain.setTile(stop - 1, 1); } controls.target.copy(stop ? aim : look); controls.enabled = true; controls.update(); }
-    else { controls.enabled = false; camTo = null; void goTo(to, reduced); }
+    if (on) {
+      if (flight) { if (settle) flight.end(); flight = null; terrain.setTile(stop - 1, 1); showCreatures(stop, -1); }
+      if (settle) controls.target.copy(stop ? aim : look); else controls.target.copy(camera.position).add(camera.getWorldDirection(fw).multiplyScalar(Math.max(1, focus)));
+      nav.enable(true); if (settle && stop) nav.go({ pos: camera.position.clone(), look: controls.target.clone() }, undefined, 0.6);
+    } else { nav.enable(false); giveBack(); void goTo(to, reduced); }
   }
-  type View = { pos: THREE.Vector3; look: THREE.Vector3 }; let camFrom: View | null = null, camTo: View | null = null, camT = 1;
-  /** Free Explore: fly out to the coastline view. The water stays as it is. */
+  /** Put back the water that Canyon Overview took away. */
+  function giveBack() { if (!borrowed) return; waterPref = borrowed.pref; borrowed = null; setWater(pace.water); }
+  /** Free Explore: fly out to the coastline view with the water removed. */
   function overview() {
-    if (!exploring) return; const o = openPose(); camT = 0; camFrom = { pos: camera.position.clone(), look: controls.target.clone() }; camTo = { pos: o.pos, look: o.look };
-    if (reduced) { camera.position.copy(camTo.pos); controls.target.copy(camTo.look); camTo = null; }
+    if (!exploring) return; if (waterOn()) { borrowed = { pref: waterPref }; choose(false); setWater(pace.dive * 0.4, camera.position.y < 0 ? 1.6 : 0); }
+    const o = openPose(); nav.go(o);
   }
+  /** Free Explore: back to the framing of the current stop. */
+  function resetView() { if (!exploring) return; giveBack(); const p = stop ? posed(stop, waterOn() ? 0 : 1) : openPose(); nav.go({ pos: p.pos, look: stop ? p.aim : p.look }); }
 
   // ---- layout ----
   let sx = 0, sy = 0, cardY = innerHeight, panels: DOMRect[] = [];
   const sheetUI = () => innerWidth <= 640 || (innerWidth <= 940 && innerHeight > innerWidth);
   function resizeShift() {
     const w = innerWidth, h = innerHeight; sx = sy = 0;
-    if (!exploring) { if (sheetUI()) { const c = document.querySelector('#card')!.getBoundingClientRect(); cardY = c.top; sy = Math.min(0.24, (document.querySelector('#card.open') ? 0.37 : clamp01((h - c.top) / h)) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
+    if (!exploring) { if (sheetUI()) { const c = document.querySelector('#card')!.getBoundingClientRect(); cardY = c.top; sy = document.querySelector('#card.open') ? Math.max(0.05, 0.57 - (150 + c.top) / 2 / h) /* centre the animal between the inset and the raised sheet */ : Math.min(0.24, clamp01((h - c.top) / h) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
   }
-  const measure = () => { panels = ['#card', '#gauge', '.read', '#map .frame', '#bar', '.tools'].map((q) => document.querySelector(q)!.getBoundingClientRect()).filter((b) => b.width); };
+  const measure = () => { panels = ['#card', '#gauge', '.read', '#map .frame', '#bar', '#xbar', '.tools'].map((q) => document.querySelector(q)!.getBoundingClientRect()).filter((b) => b.width); };
   let ratio = Math.min(devicePixelRatio, light ? 1.5 : 1.75);
   function resize() {
     const w = innerWidth, h = innerHeight, t = h > w;
@@ -264,7 +281,7 @@ async function start() {
   function step(dt: number) {
     if (!reduced) time += dt; G.uTime.value = time % 5000; swim.value = time; let speed = 0;
     if (flight) {
-      const f = flight; f.t = Math.min(1, f.t + dt / f.dur); const e = ease(f.from === 0 ? clamp01((f.t - 0.14) / 0.86) : f.t) /* the dive waits while the canyon fills */, k = Math.min(118.999, e * 120), j = k | 0; at.copy(camera.position); camera.position.lerpVectors(f.path[j], f.path[j + 1], e * 120 - j); speed = at.distanceTo(camera.position) / Math.max(dt, 1e-3);
+      const f = flight; f.t = Math.min(1, f.t + dt / f.dur); const e = ease(f.from === 0 ? clamp01((f.t - 0.14) / 0.86) : f.t) /* the dive waits while the canyon fills */, k = Math.min(118.999, e * 120), j = k | 0; at.copy(camera.position); camera.position.lerpVectors(f.path[j], f.path[j + 1], e * 120 - j); camera.position.y = Math.max(camera.position.y, terrain.ground(camera.position.x, camera.position.z) + 0.25); /* detail tiles swap in flight, so check the ground as drawn */ speed = at.distanceTo(camera.position) / Math.max(dt, 1e-3);
       const s = smooth(e), qa = f.q0.clone(); if (f.qm) { qa.slerp(f.qm, smooth(e * 1.6)); qa.slerp(f.q1, smooth(f.from ? (e - 0.55) / 0.45 : (e - 0.88) / 0.12)); } else qa.slerp(f.q1, f.to ? s : smooth(e * 2.2)); camera.quaternion.copy(qa);
       const deep = f.from > 0 && f.to > 0 ? 1 : 0; transit = deep * smooth(e / 0.12) * smooth((1 - e) / 0.10);
       // Swap terrain detail in flight: out on departure, in on approach.
@@ -273,9 +290,7 @@ async function start() {
       const T = poses[f.to]!; focus += (T.dist - focus) * smooth(e); lampK += (T.lamp - lampK) * smooth(e); back += (T.back - back) * smooth(e);
       if (f.t >= 1) { f.end(); terrain.setTile(f.to - 1, 1); showCreatures(f.to, -1); flight = null; transit = 0; }
     } else if (exploring) {
-      if (camTo && camFrom) { camT = Math.min(1, camT + dt / 4); const s = 1 - plunge(1 - ease(camT)); camera.position.lerpVectors(camFrom.pos, camTo.pos, s); controls.target.lerpVectors(camFrom.look, camTo.look, s); if (camT >= 1) camTo = null; }
-      controls.update(); const g = terrain.ground(camera.position.x, camera.position.z) + 0.3; if (camera.position.y < g) camera.position.y = g; focus = camera.position.distanceTo(controls.target); transit = clamp01((focus - 40) / 500);
-      camera.position.x = Math.min(dem.x1 + 30000, Math.max(dem.x0 - 30000, camera.position.x)); camera.position.z = Math.min(dem.z1 + 40000, Math.max(dem.z0 - 30000, camera.position.z));
+      nav.update(dt); const d = camera.position.distanceTo(controls.target); focus = reduced ? d : focus * (d / focus) ** Math.min(1, dt * 5); transit = clamp01((focus - 40) / 500); // eased, because the orbit centre can jump to the terrain behind it
     } else if (poses[stop] && !loading) {
       if (!stop) { if (!reduced) panT += dt; poses[0] = openPose(); }
       if (stop) poses[stop] = posed(stop, drain);
@@ -307,18 +322,31 @@ async function start() {
 
     let glow = false; placed.forEach((list) => list.forEach((p) => { if (!p.group.visible) return; if (p.id === 'sediment') p.model.root.visible = drain < 0.5; /* no current without water */ if (!reduced || frame < 3) p.model.update(time); glow ||= p.model.glows; }));
     const hideAt = (x: number, w: number, y: number) => panels.some((b) => x + w > b.left && x - w < b.right && y > b.top && y - 26 < b.bottom);
-    const cardTop = sheetUI() && !exploring ? cardY : Infinity; // names never slide under the bottom sheet
-    const taken: { x: number; y: number; w: number }[] = [];
+    const sheet = sheetUI(), cardTop = !sheet ? Infinity : exploring ? document.querySelector('#xbar')!.getBoundingClientRect().top : cardY; // names never slide under the bottom sheet
+    const high = exploring && y > 2500, scene0 = high || (stop === 0 && !exploring) || (stop === 0 && y > 0), raised = document.body.classList.contains('sheet-open'); // place names belong to the view from above, animal names to their stop
+    interface Box { l: number; r: number; t: number; b: number }
+    const taken: Box[] = [], meets = (a: Box) => taken.some((b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b), life: { l: Label; x: number; y: number; hw: number; h: number; foot: number; mid: number }[] = [];
+    const animals = scene0 || !stop ? [] : (placed.get(stop) ?? []).filter((q) => q.name).map((q) => { const f = modelFocus(q), c = project(f), e = project(f.addScaledVector(up, q.model.radius * q.group.scale.x)); return { name: q.name, x: c.x, y: c.y, r: Math.hypot(e.x - c.x, e.y - c.y) }; });
     for (const l of labels) {
-      const p = project(l.at()), on = l.stop === stop && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && p.y < cardTop - 6 && !(stop === 0 && innerWidth <= 640 && p.y < 205) && !(l.el.classList.contains('sea') && hideAt(p.x, l.el.firstElementChild!.clientWidth / 2, p.y)); l.el.style.opacity = on ? '1' : '0';
-      if (on) { const hw = l.el.firstElementChild!.clientWidth / 2 + 8, x = Math.min(innerWidth - hw, Math.max(hw, p.x)); const yMin = innerWidth > 640 ? 96 : !stop ? 236 : x + hw > innerWidth * 0.48 ? 222 : 168; let ly = Math.max(p.y, yMin);
-        // Two labels never share a spot: a feature name gives way, an animal name moves above the other, or below it if a panel is in the way.
-        const hit = (v: number) => taken.find((t) => Math.abs(t.x - x) < t.w + hw - 8 && Math.abs(t.y - v) < 42), first = hit(ly);
-        if (first && l.el.classList.contains('sea')) { l.el.style.opacity = '0'; continue; }
-        if (first) { const up = Math.min(first.y - 42, p.y); ly = up > 60 && !hit(up) && !hideAt(x, hw, up) ? up : first.y + 42; }
-        taken.push({ x, y: ly, w: hw }); l.el.style.transform = `translate(${x.toFixed(1)}px,${ly.toFixed(1)}px)`; }
+      const p = project(l.at()), span = l.el.firstElementChild as HTMLElement, hw = span.clientWidth / 2 + 8, seaName = l.el.classList.contains('sea'), mine = l.stop ? l.stop === stop && !scene0 && (!exploring || tmp.copy(camera.position).distanceTo(frames[stop]?.F ?? tmp) < 150) : scene0;
+      const on = mine && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && p.y < cardTop - 6 && !(scene0 && innerWidth <= 640 && p.y < 205) && !(seaName && hideAt(p.x, hw - 8, p.y)); l.el.style.opacity = on ? '1' : '0'; if (!on) continue;
+      const x = Math.min(innerWidth - hw, Math.max(hw, p.x)), yMin = innerWidth > 640 ? 96 : raised ? 96 : scene0 ? 236 : x + hw > innerWidth * 0.48 ? 222 : 168, ly = Math.max(p.y, yMin);
+      if (l.stop) { const a = animals.find((q) => q.name === l.el.textContent); if (raised && a && hideAt(a.x, 0, a.y + 13)) { l.el.style.opacity = '0'; continue; } /* its animal is behind the inset */ life.push({ l, x, y: raised ? p.y : ly, hw, h: span.offsetHeight, foot: a ? a.y + a.r : ly, mid: a ? a.y : ly }); continue; }
+      // A feature name gives way to a town. A town moves up, or down if a panel is in the way.
+      const at0 = (v: number): Box => ({ l: x - hw, r: x + hw, t: v - 42, b: v }); let v = ly;
+      if (meets(at0(v))) { if (seaName) { l.el.style.opacity = '0'; continue; } v = p.y - 42; if (v < 60 || meets(at0(v)) || hideAt(x, hw, v)) v = ly + 42; }
+      taken.push(at0(v)); l.el.style.transform = `translate(${x.toFixed(1)}px,${v.toFixed(1)}px)`;
     }
-    { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); bar.draw(stop === 0 && !flight && y > 1500, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); }
+    // Animal names, highest animal first. Each sits above its animal. If another name or animal is there, it goes below its own animal, or failing that higher up.
+    life.sort((a, b) => a.mid - b.mid);
+    for (const q of life) {
+      const chip = drain > 0.5 ? 12 : 0, box = (v: number, under: boolean): Box => ({ l: q.x - q.hw + 4, r: q.x + q.hw - 4, t: under ? v + 10 : v - chip - q.h - 3, b: under ? v + 16 + q.h : v - chip + 3 });
+      const free = (b: Box) => !meets(b) && b.b < cardTop - 4 && b.t > (raised ? 56 : 44) && !hideAt(q.x, q.hw - 8, b.b) && !animals.some((a) => a.name !== q.l.el.textContent && a.x + a.r * 0.4 > b.l && a.x - a.r * 0.4 < b.r && a.y + a.r * 0.4 > b.t && a.y - a.r * 0.4 < b.b);
+      const spots: [number, boolean][] = [[q.y, false], [q.foot, true], [q.y - q.h - 10, false], [q.y - 2 * q.h - 20, false], [q.foot + q.h + 10, true]], was = q.l.spot; if (was) spots.unshift(spots.splice(was, 1)[0]); // stay put while the last place is still free, so names do not flicker
+      const k = spots.findIndex(([v, u]) => free(box(v, u))); if (k < 0) { q.l.spot = 0; q.l.el.style.opacity = '0'; continue; }
+      const [v, under] = spots[k]; q.l.spot = was ? (k === 0 ? was : k <= was ? k - 1 : k) : k; taken.push(box(v, under)); q.l.el.classList.toggle('under', under); q.l.el.style.transform = `translate(${q.x.toFixed(1)}px,${v.toFixed(1)}px)`;
+    }
+    { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); bar.draw(scene0 && !flight && y > 1500, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); }
     ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; measure(); mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
     renderer.info.reset(); post.render(scene, camera, glow && !above, reduced ? 0.37 : (frame * 0.618) % 1); frame++;
   }
@@ -333,7 +361,7 @@ async function start() {
 
   // ---- test and capture hooks ----
   (window as unknown as Record<string, unknown>).__MONTEREY_DEBUG__ = {
-    get cameraDepth() { return -camera.position.y / dem.ve; }, get stopIndex() { return stop; }, get settled() { return !flight && !loading; }, get playing() { return playing; }, get exploring() { return exploring; }, get reduced() { return reduced; }, get drain() { return drain; }, get waterOn() { return waterOn(); }, get waterPref() { return waterPref; }, get above() { return G.uAbove.value > 0.5; }, get seaLevel() { return G.uSea.value / dem.ve; }, OPEN, get exaggeration() { return dem.ve; }, get contours() { return contours; },
+    get cameraDepth() { return -camera.position.y / dem.ve; }, get stopIndex() { return stop; }, get settled() { return !flight && !loading; }, get playing() { return playing; }, get exploring() { return exploring; }, get navBusy() { return nav.flying || nav.cruising; }, get target() { return controls.target.toArray(); }, get reduced() { return reduced; }, get drain() { return drain; }, get waterOn() { return waterOn(); }, get waterPref() { return waterPref; }, get above() { return G.uAbove.value > 0.5; }, get seaLevel() { return G.uSea.value / dem.ve; }, OPEN, get exaggeration() { return dem.ve; }, get contours() { return contours; },
     get pitch() { camera.getWorldDirection(fw); return Math.asin(fw.y) / RAD; }, get position() { return camera.position.toArray(); },
     /** Elevation angle of the wall skyline ahead of the camera, true metres. */
     get wallAngle() { camera.getWorldDirection(fw); const l = Math.hypot(fw.x, fw.z); let m = -90; for (let d = 5; d < 1500; d *= 1.12) m = Math.max(m, Math.atan2(terrain.ground(camera.position.x + (fw.x / l) * d, camera.position.z + (fw.z / l) * d) - camera.position.y, d) / RAD); return m; },
@@ -348,7 +376,7 @@ async function start() {
     resetStats() { ft.length = 0; last = performance.now(); }, renderer: (() => { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown'; })(),
     setPan(t: number) { panT = t; }, setRatio(r: number) { ratio = r; resize(); }, manual(on: boolean) { manual = on; }, step(s: number) { step(s); renderer.getContext().finish(); }, pace, go: goTo, play: () => setPlaying(true), async preload() { for (let i = 0; i < 9; i++) await dem.loadTile(i); for (let i = 1; i <= 9; i++) { creaturesOf(i).forEach((p) => (p.group.visible = i === stop)); } },
     /** Free camera for development: true metres relative to a stop's subject. */
-    view(p: number[], t: number[]) { const F = frames[stop].F; setExplore(true); camera.position.set(F.x + p[0], F.y + p[1], F.z + p[2]); controls.target.set(F.x + t[0], F.y + t[1], F.z + t[2]); }, scene, camera, G, post, rig, GLOW,
+    view(p: number[], t: number[]) { const F = frames[stop].F; setExplore(true); nav.stop(); camera.position.set(F.x + p[0], F.y + p[1], F.z + p[2]); controls.target.set(F.x + t[0], F.y + t[1], F.z + t[2]); }, scene, camera, G, post, rig, GLOW,
   };
 
   // ---- go ----
