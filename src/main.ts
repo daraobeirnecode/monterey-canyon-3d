@@ -20,14 +20,12 @@ import { swim } from './shapes';
 import { UI } from './ui';
 import { Minimap } from './minimap';
 import { Profile } from './profile';
-import { ScaleBar } from './scalebar';
+import { RovHud, ScaleBar } from './scalebar';
 import { FreeNav } from './nav';
+import { planFlight, type FlightPlan } from './camera-paths';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), RAD = Math.PI / 180;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
-const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
-/** Ease-out for the long dive: covers most of the distance early and settles gently. */
-const plunge = (s: number) => 1 - (Math.exp(4 * (1 - s)) - 1) / (Math.exp(4) - 1);
 const smooth = (t: number) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 
 interface Pose { pos: THREE.Vector3; look: THREE.Vector3; /** point the headlights aim at */ aim: THREE.Vector3; dist: number; lamp: number; /** how far behind the camera the lights hang, metres */ back: number }
@@ -147,7 +145,7 @@ async function start() {
     if (labels.some((l) => l.stop === i)) return;
     for (const p of creaturesOf(i)) if (p.name) addLabel(p.name, 'life', i, () => tmp.set(p.model.focus.x, p.model.labelY, p.model.focus.z).multiplyScalar(p.group.scale.x).applyAxisAngle(UP, p.group.rotation.y).add(p.group.position));
   }
-  const bar = new ScaleBar(labelRoot);
+  const bar = new ScaleBar(labelRoot), hud = new RovHud(labelRoot);
 
   // ---- state ----
   let stop = 0, playing = false, exploring = false, dwell = 0, time = 0, manual = false, transit = 0, contours = 0, contourT = 0, goToken = 0;
@@ -167,7 +165,7 @@ async function start() {
   function setWater(dur: number, delay = 0) {
     const to = waterOn() ? 0 : 1; ui.water(!to, stop); if (dur <= 0 || reduced) { drain = to; tide = null; } else if (to !== (tide ? tide.to : drain)) tide = { from: drain, to, t: -delay, dur };
   }
-  interface Flight { path: THREE.Vector3[]; q0: THREE.Quaternion; qm: THREE.Quaternion | null; q1: THREE.Quaternion; t: number; dur: number; from: number; to: number; end: () => void }
+  interface Flight { plan: FlightPlan; t: number; from: number; to: number; end: () => void }
   let flight: Flight | null = null;
   const look = V(), aim = V(), shift = { x: 0, y: 0 }; let focus = 3, lampK = 1, back = 1.5;
   const controls = new OrbitControls(camera, canvas);
@@ -193,23 +191,6 @@ async function start() {
   function setUrl() { const u = new URL(location.href); u.searchParams.set('tour', '1'); u.searchParams.set('stop', String(stop)); if (waterPref === null) u.searchParams.delete('water'); else u.searchParams.set('water', waterPref ? '1' : '0'); if (u.href !== location.href) history.replaceState(null, '', u); }
   const qLook = (from: THREE.Vector3, to: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(from, to, UP));
 
-  function flyPath(a: THREE.Vector3, b: THREE.Vector3, from: number, to: number): THREE.Vector3[] {
-    const N = 120, out: THREE.Vector3[] = [], tw = dem.thalweg, axis = from > 0 && to > 0 && Math.abs(from - to) <= 3;
-    const ia = axis ? dem.meta.stops[from - 1].thalwegIndex : 0, ib = axis ? dem.meta.stops[to - 1].thalwegIndex : 0;
-    const T = (f: number) => { const k = Math.min(tw.length - 1.001, Math.max(0, f)), j = k | 0; return [tw[j].x + (tw[j + 1].x - tw[j].x) * (k - j), tw[j].z + (tw[j + 1].z - tw[j].z) * (k - j)]; };
-    const [ax, az] = T(ia), [bx, bz] = T(ib);
-    for (let i = 0; i <= N; i++) {
-      const s = from === 0 ? plunge(i / N) : to === 0 ? 1 - plunge(1 - i / N) : i / N, p = V();
-      if (axis) { const [x, z] = T(ia + (ib - ia) * s); p.set(x + (a.x - ax) * (1 - s) ** 3 + (b.x - bx) * s ** 3, 0, z + (a.z - az) * (1 - s) ** 3 + (b.z - bz) * s ** 3); } else p.lerpVectors(a, b, s);
-      p.y = a.y + (b.y - a.y) * s; out.push(p);
-    }
-    for (let k = 0; k < 24; k++) for (let i = 1; i < N; i++) {
-      const e = Math.min(i, N - i) / 16, c = (from === 0 || to === 0 ? 12 : 70) * Math.min(1, e * e) + 1, p = out[i]; if (k) p.y = (out[i - 1].y + 2 * p.y + out[i + 1].y) / 4;
-      const g = Math.max(dem.groundY(p.x, p.z), from > 0 ? terrain.ground(p.x, p.z, from - 1) : -1e9, to > 0 ? terrain.ground(p.x, p.z, to - 1) : -1e9); p.y = Math.max(p.y, g + c);
-    }
-    return out;
-  }
-
   /** Terrain detail for a stop must be loaded before its camera pose is known. */
   async function goTo(i: number, instant = false) {
     i = Math.min(9, Math.max(0, Math.round(i))); const token = ++goToken;
@@ -220,12 +201,13 @@ async function start() {
     const arrive = () => { look.copy(target.look); aim.copy(target.aim); focus = target.dist; lampK = target.lamp; back = target.back; camera.position.copy(target.pos); camera.lookAt(look); };
     if (instant || reduced) { setWater(0); flight = null; transit = 0; arrive(); terrain.setTile(i - 1, 1); showCreatures(i, -1); return; }
     creaturesOf(i); showCreatures(i, from);
-    const path = flyPath(camera.position.clone(), target.pos, from, i), q1 = qLook(target.pos, target.look); let qm: THREE.Quaternion | null = null;
-    if (i > from && from > 0) { const p = path[50], n = path[92]; qm = qLook(p, V(n.x, p.y + (n.y - p.y) * 0.9, n.z)); }
-    else if (from === 0) qm = qLook(camera.position, target.pos); // nose down along the dive
-    flight = { path, q0: camera.quaternion.clone(), qm, q1, t: 0, dur: from === 0 || i === 0 ? pace.dive : pace.hop * Math.min(1.7, 1 + Math.max(0, Math.abs(i - from) - 1) * 0.14), from, to: i, end: arrive };
+    // Away from the stops the camera must clear every version of the ground. Close to one, only its own detail counts: the coarse grid can stand metres above it.
+    const start = camera.position.clone(), g = (k: number, x: number, z: number) => (k > 0 ? terrain.ground(x, z, k - 1) : dem.groundY(x, z)), ground = (x: number, z: number) => {
+      const a = g(from, x, z), b = g(i, x, z), da = Math.hypot(x - start.x, z - start.z), db = Math.hypot(x - target.pos.x, z - target.pos.z), own = da < db ? a : b; return own + (Math.max(a, b, dem.groundY(x, z)) - own) * smooth((Math.min(da, db) - 150) / 900); };
+    const plan = planFlight({ dem, ground, from, to: i, pos: camera.position, quat: camera.quaternion.clone(), end: target.pos, endQuat: qLook(target.pos, target.look), wet: waterPref !== false, height: STOPS[i].cruise, pace });
+    flight = { plan, t: 0, from, to: i, end: arrive };
     // Leaving the surface, the sea rises under the camera before it dives. Coming back, it drains once the camera is out.
-    if (from === 0) setWater(flight.dur * 0.46); else if (i === 0) setWater(flight.dur * 0.55, flight.dur * 0.25); else setWater(pace.water);
+    if (from === 0) setWater(plan.dur * 0.46); else if (i === 0) setWater(plan.dur * 0.52, plan.dur * 0.33); else setWater(pace.water);
     if (i < 9) void dem.loadTile(i);
   }
   let loading = false;
@@ -264,7 +246,7 @@ async function start() {
     const w = innerWidth, h = innerHeight; sx = sy = 0;
     if (!exploring) { if (sheetUI()) { const c = document.querySelector('#card')!.getBoundingClientRect(); cardY = c.top; sy = document.querySelector('#card.open') ? Math.max(0.05, 0.57 - (150 + c.top) / 2 / h) /* centre the animal between the inset and the raised sheet */ : Math.min(0.24, clamp01((h - c.top) / h) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
   }
-  const measure = () => { panels = ['#card', '#gauge', '.read', '#map .frame', '#bar', '#xbar', '.tools'].map((q) => document.querySelector(q)!.getBoundingClientRect()).filter((b) => b.width); };
+  const measure = () => { panels = ['#card', '#gauge', '.read', '#map .frame', '#bar', '#xbar', '.tools'].map((q) => document.querySelector(q)!.getBoundingClientRect()).filter((b) => b.width); hud.layout(sheetUI()); };
   let ratio = Math.min(devicePixelRatio, light ? 1.5 : 1.75);
   function resize() {
     const w = innerWidth, h = innerHeight, t = h > w;
@@ -283,12 +265,12 @@ async function start() {
   function step(dt: number) {
     if (!reduced) time += dt; G.uTime.value = time % 5000; swim.value = time; let speed = 0;
     if (flight) {
-      const f = flight; f.t = Math.min(1, f.t + dt / f.dur); const e = ease(f.from === 0 ? clamp01((f.t - 0.14) / 0.86) : f.t) /* the dive waits while the canyon fills */, k = Math.min(118.999, e * 120), j = k | 0; at.copy(camera.position); camera.position.lerpVectors(f.path[j], f.path[j + 1], e * 120 - j); camera.position.y = Math.max(camera.position.y, terrain.ground(camera.position.x, camera.position.z) + 0.25); /* detail tiles swap in flight, so check the ground as drawn */ speed = at.distanceTo(camera.position) / Math.max(dt, 1e-3);
-      const s = smooth(e), qa = f.q0.clone(); if (f.qm) { qa.slerp(f.qm, smooth(e * 1.6)); qa.slerp(f.q1, smooth(f.from ? (e - 0.55) / 0.45 : (e - 0.88) / 0.12)); } else qa.slerp(f.q1, f.to ? s : smooth(e * 2.2)); camera.quaternion.copy(qa);
-      const deep = f.from > 0 && f.to > 0 ? 1 : 0; transit = deep * smooth(e / 0.12) * smooth((1 - e) / 0.10);
+      const f = flight; f.t = Math.min(1, f.t + dt / f.plan.dur); const e = f.plan.progress(f.t); at.copy(camera.position); f.plan.at(f.t, camera.position, camera.quaternion); speed = at.distanceTo(camera.position) / Math.max(dt, 1e-3);
+      const deep = f.from > 0 && f.to > 0 ? 1 : 0; transit = deep * smooth(f.t / 0.2) * smooth((1 - f.t) / 0.16);
       // Swap terrain detail in flight: out on departure, in on approach.
       if (f.from > 0 && e < 0.45) terrain.setTile(f.from - 1, e < 0.012 ? 1 : Math.min(0.998, 1 - smooth((e - 0.05) / 0.38)));
       else if (f.to > 0) terrain.setTile(f.to - 1, e > (deep ? 0.93 : 0.8) ? 1 : Math.min(0.998, smooth((e - 0.45) / 0.4))); else terrain.setTile(-1, 0);
+      camera.position.y = Math.max(camera.position.y, terrain.ground(camera.position.x, camera.position.z) + 0.2);
       const T = poses[f.to]!; focus += (T.dist - focus) * smooth(e); lampK += (T.lamp - lampK) * smooth(e); back += (T.back - back) * smooth(e);
       if (f.t >= 1) { f.end(); terrain.setTile(f.to - 1, 1); showCreatures(f.to, -1); flight = null; transit = 0; }
     } else if (exploring) {
@@ -307,8 +289,9 @@ async function start() {
     G.uSea.value = seaLevel();
     contours += (contourT - contours) * (reduced ? 1 : Math.min(1, dt * 6)); G.uContour.value = contours;
     const kS = reduced ? 1 : Math.min(1, dt * 5); if (Math.abs(shift.x - sx) + Math.abs(shift.y - sy) > 1e-5) { shift.x += (sx - shift.x) * kS; shift.y += (sy - shift.y) * kS; }
+    if (drain < 1) { const d = camera.position.y - G.uSea.value; if (Math.abs(d) < 0.15) camera.position.y = G.uSea.value + (d < 0 ? -0.15 : 0.15); } // the lens never sits in the surface itself, where the near plane would cut it
     const y = camera.position.y, sea0 = G.uSea.value, above = y > sea0 || drain === 1, open = smooth((y - 5) / 400), clear = y - terrain.ground(camera.position.x, camera.position.z);
-    camera.fov = THREE.MathUtils.lerp(tall ? 56 : 46, tall ? 46 : 38, open) + (above ? 12 * drain * (1 - open) : 0); camera.near = above ? Math.max(0.05, Math.min(0.5, focus * 0.2), Math.min(clear, Math.max(y, focus * 0.4)) * 0.02) : 0.05; camera.far = above ? 260000 : transit > 0.01 ? 30000 : 5000; applyShift(); camera.updateMatrixWorld();
+    camera.fov = THREE.MathUtils.lerp(tall ? 56 : 46, tall ? 46 : 38, open) + (above ? 12 * drain * (1 - open) : 0); camera.near = above ? Math.max(0.05, Math.min(0.5, focus * 0.2), Math.min(clear, Math.max(y, focus * 0.4)) * 0.02) : 0.05; if (above && drain < 1) camera.near = Math.min(camera.near, Math.max(0.05, (y - sea0) * 0.8)); camera.far = above ? 260000 : transit > 0.01 ? 30000 : 5000; applyShift(); camera.updateMatrixWorld();
 
     const depth = -y / dem.ve; G.uCamY.value = y; terrain.axis.visible = above && drain === 1 && contours > 0.5; terrain.setShore(above ? drain : 0);
     if (exploring) back = 0.8 + Math.min(1.2, focus * 0.35); const wide = 0.34 + Math.min(1.1, focus * 0.25) + Math.max(0, back - 2) * 1.15, reach = Math.min(9, focus) + back;
@@ -350,6 +333,7 @@ async function start() {
       const [v, under] = spots[k]; q.l.spot = was ? (k === 0 ? was : k <= was ? k - 1 : k) : k; taken.push(box(v, under)); q.l.el.classList.toggle('under', under); q.l.el.style.transform = `translate(${q.x.toFixed(1)}px,${v.toFixed(1)}px)`;
     }
     { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); bar.draw(scene0 && !flight && y > 1500, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); }
+    hud.draw(y < 1200 * dem.ve && (stop > 0 || exploring || !!flight), !!flight, fw.x, -fw.z, Math.asin(fw.y) / RAD, -Math.atan2(side.y, up.y) / RAD, clear / dem.ve, innerWidth * (0.5 + shift.x), innerHeight * (0.5 - shift.y), dt);
     ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; measure(); mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
     renderer.info.reset(); post.render(scene, camera, glow && !above, reduced ? 0.37 : (frame * 0.618) % 1); frame++;
   }

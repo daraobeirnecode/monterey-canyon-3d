@@ -2,13 +2,26 @@
 const NS = 'http://www.w3.org/2000/svg';
 /** Average depth of the Grand Canyon, 1 mile (National Park Service). */
 const GC = 1600, MAX = 3200;
+/** Styles for the instruments in this file. Kept here because they belong to nothing else. */
+const CSS = `
+#labels #scalebar text{fill:#fff;stroke:rgba(3,14,23,.9);stroke-width:2px}#labels #scalebar .gc text{fill:#ffd08e}#labels #scalebar text.fl{fill:#aef3f4}
+#scalebar .scrim{fill:rgba(4,17,27,.74);stroke:rgba(190,226,234,.30);stroke-width:1}
+body[data-water=drained] #gauge{background:rgba(5,20,31,.80)}
+#rov{position:absolute;inset:0;opacity:0;transition:opacity .6s;color:#eaf6f6;font:500 14px/1 var(--sans);font-variant-numeric:tabular-nums}#rov.on{opacity:1}
+#rov .tm{position:absolute;left:0;top:0;display:flex;gap:16px;padding:6px 11px 7px;border-radius:6px;background:rgba(4,17,27,.46);white-space:nowrap;transition:background .4s}#rov .tm span{display:flex;gap:6px}#rov .tm i{font-style:normal;color:#a9c5cd}#rov .tm b{font-weight:600;text-align:left}
+#rov .h b{min-width:58px}#rov .p b{min-width:31px}#rov .a b{min-width:48px}
+body[data-water=drained] #rov .tm{background:rgba(4,17,27,.72)}
+#rov .cn{position:absolute;width:15px;height:15px;border:solid rgba(234,246,246,.46);border-width:1px 0 0 1px;box-shadow:-1px -1px 1px rgba(3,14,23,.35)}
+#rov svg{position:absolute;left:0;top:0;width:120px;height:120px;margin:-60px;overflow:visible;opacity:0;transition:opacity .7s;fill:none;stroke:#eaf6f6;stroke-width:1.2;filter:drop-shadow(0 0 1.5px rgba(3,14,23,.9))}#rov.fly svg{opacity:.5}
+#rov.sheet .tm{gap:12px;font-size:13px;padding:5px 9px 6px}#rov.sheet .cn,#rov.sheet .a{display:none}#rov.sheet .tm{opacity:0;transition:opacity .4s}#rov.sheet.fly .tm,.explore #rov.sheet .tm{opacity:1}
+@media (prefers-reduced-motion:reduce){#rov,#rov *{transition:none!important}}`;
 interface Pt { x: number; y: number }
 interface Rect { x: number; y: number; w: number; h: number }
 export class ScaleBar {
   private svg = document.createElementNS(NS, 'svg'); private on = false; private last = '';
   /** Screen bounds of the drawing, or null while hidden. */
   pole: Rect | null = null; box: Rect | null = null;
-  constructor(root: HTMLElement) { this.svg.id = 'scalebar'; this.svg.setAttribute('role', 'img'); this.svg.setAttribute('aria-label', 'Vertical depth scale from 0 to 3,200 m, with the average depth of the Grand Canyon, about 1,600 m, for comparison'); root.append(this.svg); }
+  constructor(root: HTMLElement) { this.svg.id = 'scalebar'; this.svg.setAttribute('role', 'img'); this.svg.setAttribute('aria-label', 'Vertical depth scale from 0 to 3,200 m, with the average depth of the Grand Canyon, about 1,600 m, for comparison'); root.append(this.svg); const st = document.createElement('style'); st.textContent = CSS; document.head.append(st); }
   /** project(depth) gives the screen point at a true depth. floor = seafloor depth where the scale stands. */
   draw(show: boolean, w: number, h: number, floor: number, project: (d: number) => Pt) {
     if (show !== this.on) { this.on = show; this.svg.style.opacity = show ? '1' : '0'; } if (!show) { this.box = this.pole = null; return; }
@@ -35,7 +48,46 @@ export class ScaleBar {
     o += `<path d="M${n(foot.x - bw / 2 - 6)} ${n(foot.y)}h${bw + 12}" stroke="#8fe3e6" stroke-width="2.6"/>`;
     o += phone ? `<g text-anchor="end"><text class="fl" x="${n(fx)}" y="${n(fy)}">Seafloor</text><text class="fl" x="${n(fx)}" y="${n(fy + f * 1.05)}">${ft}</text></g>` : `<text class="fl" text-anchor="end" x="${n(fx)}" y="${n(fy)}">Seafloor ${ft}</text>`;
     const key = `${w} ${h} ${o}`; if (key === this.last && this.box) return; this.last = key; // nothing moved: skip the DOM work
-    this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`); this.svg.innerHTML = `<g font-size="${f}">${o}</g>`; this.pole = { x: Math.min(top.x, bot.x) - bw / 2, y: top.y, w: Math.abs(top.x - bot.x) + bw, h: bot.y - top.y };
+    this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`); this.svg.innerHTML = `<g font-size="${f}"><rect class="scrim" rx="7"/><g>${o}</g></g>`;
+    { // dark backing behind the whole scale, so it reads against sunlit ground and pale sky
+      const b = (this.svg.querySelector('g g') as SVGGElement).getBBox(), px = phone ? 5 : 9, py = phone ? 3 : 4, x = Math.max(3, b.x - px), y = b.y - py, q = this.svg.querySelector('rect')!;
+      for (const [k, v] of [['x', x], ['y', y], ['width', Math.min(w - 3, b.x + b.width + px) - x], ['height', b.height + py + 2]] as const) q.setAttribute(k, n(v)); }
+    this.pole = { x: Math.min(top.x, bot.x) - bw / 2, y: top.y, w: Math.abs(top.x - bot.x) + bw, h: bot.y - top.y };
     const r = (this.svg.firstElementChild as SVGGElement).getBoundingClientRect(); this.box = { x: r.x, y: r.y, w: r.width, h: r.height };
+  }
+}
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+/**
+ * Quiet vehicle readout: heading, pitch and height above the seafloor, corner ticks around the open part of the view,
+ * and a small attitude mark that shows only in flight. On phones the numbers also show only in flight and in Free Explore, clear of the animals. Depth stays in the main gauge.
+ */
+export class RovHud {
+  private el = document.createElement('div'); private tm: HTMLElement; private v: HTMLElement[]; private cn: HTMLElement[]; private ret: SVGElement; private horizon: SVGElement;
+  private x = 0; private y = 1; private p = 0; private a = 0; private fresh = true; private last = ''; private sheet = false;
+  constructor(root: HTMLElement) {
+    this.el.id = 'rov'; this.el.setAttribute('aria-hidden', 'true');
+    this.el.innerHTML = `${'<div class="cn"></div>'.repeat(4)}<svg viewBox="-60 -60 120 120"><path d="M-7 0h14M0-7v14" opacity=".8"/><g><path d="M-46 0h26l4 5M46 0h-26l-4 5"/></g></svg><div class="tm"><span class="h"><i>Heading</i><b></b></span><span class="p"><i>Pitch</i><b></b></span><span class="a"><i>Off bottom</i><b></b></span></div>`;
+    root.append(this.el); const all = <T extends Element>(q: string) => [...this.el.querySelectorAll<T & HTMLElement>(q)]; this.tm = all('.tm')[0]; this.v = all('b'); this.cn = all('.cn'); this.ret = this.el.querySelector('svg')!; this.horizon = this.el.querySelector('svg g')!;
+    this.cn.forEach((c, i) => { c.style.rotate = `${[0, 90, 180, 270][i]}deg`; });
+  }
+  /** Fit around the panels. sheet: the bottom-sheet layout. Call a few times a second. */
+  layout(sheet: boolean) {
+    const box = (q: string) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; }, W = innerWidth, H = innerHeight; if (sheet !== this.sheet) { this.sheet = sheet; this.el.classList.toggle('sheet', sheet); }
+    const put = (e: HTMLElement, k: 'transform' | 'visibility' | 'left' | 'top', v: string) => { if (e.style[k] !== v) e.style[k] = v; }; // no style work while nothing moves
+    const left = box('#bar') ?? box('#xbar'), tw = this.tm.offsetWidth, th = this.tm.offsetHeight;
+    if (sheet) { const top = Math.min(box('#card')?.top ?? H, left?.top ?? H); put(this.tm, 'transform', `translate(14px,${Math.round(top - th - 8)}px)`); put(this.tm, 'visibility', top > H * 0.45 ? 'visible' : 'hidden'); return; }
+    const map = box('#map'), frame = box('#map .frame'), x0 = (left?.right ?? 0) + 14, x1 = (map?.left ?? W) - 14; put(this.tm, 'visibility', x1 - x0 > tw ? 'visible' : 'hidden'); put(this.tm, 'transform', `translate(${Math.round((x0 + x1 - tw) / 2)}px,${Math.round(H - th - 24)}px)`);
+    const l = (box('#card')?.right ?? 0) + 22, r = (box('#gauge')?.left ?? W) - 22, t = (box('.tools')?.bottom ?? 60) + 22, b = Math.min(frame ? frame.top - 22 : H, H - th - 46), s = 15, ok = r - l > 260 && b - t > 200;
+    this.cn.forEach((c, i) => { put(c, 'visibility', ok ? 'visible' : 'hidden'); put(c, 'left', `${Math.round(i === 0 || i === 3 ? l : r - s)}px`); put(c, 'top', `${Math.round(i < 2 ? t : b - s)}px`); });
+  }
+  /** heading vector (x east, y north), pitch and roll in degrees, height above ground in true metres, centre of view in pixels. */
+  draw(show: boolean, fly: boolean, hx: number, hy: number, pitch: number, roll: number, alt: number, cx: number, cy: number, dt: number) {
+    this.el.classList.toggle('on', show); this.el.classList.toggle('fly', fly); if (!show) { this.fresh = true; return; }
+    const k = this.fresh ? 1 : 1 - Math.exp(-dt * 7); this.fresh = false; this.x += (hx - this.x) * k; this.y += (hy - this.y) * k; this.p += (pitch - this.p) * k; this.a += (alt - this.a) * k;
+    const deg = Math.round((Math.atan2(this.x, this.y) * 180) / Math.PI + 360) % 360, p = Math.round(this.p), a = this.a < 10 ? this.a.toFixed(1) : Math.round(this.a).toLocaleString('en-US');
+    const t = [`${String(deg).padStart(3, '0')}\u00b0 ${COMPASS[Math.round(deg / 45) % 8]}`, `${p > 0 ? '+' : p < 0 ? '\u2212' : ''}${Math.abs(p)}\u00b0`, `${a} m`], key = t.join();
+    if (key !== this.last) { this.last = key; t.forEach((s, i) => { this.v[i].textContent = s; }); }
+    if (fly) { this.ret.style.transform = `translate(${cx.toFixed(1)}px,${cy.toFixed(1)}px)`; this.horizon.setAttribute('transform', `rotate(${roll.toFixed(1)}) translate(0 ${Math.max(-22, Math.min(22, pitch * 0.9)).toFixed(1)})`); }
   }
 }

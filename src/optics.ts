@@ -73,8 +73,8 @@ export const makeFog = () => new THREE.FogExp2(0, 1);
 interface Key { d: number; hi: number[]; mid: number[]; lo: number[]; ext: number[]; ks: number; amb: number; sun: number; ray: number; caus: number; lamp: number; down: number }
 /** Water colour and clarity by camera depth. Clarity is longer than reality in the ambient term so walls stay readable. */
 const KEYS: Key[] = [
-  { d: 0, hi: [0.20, 0.62, 0.66], mid: [0.035, 0.22, 0.25], lo: [0.008, 0.07, 0.09], ext: [0.12, 0.022, 0.018], ks: 0.013, amb: 1.5, sun: 1.6, ray: 1, caus: 1, lamp: 0, down: 50 },
-  { d: 80, hi: [0.055, 0.40, 0.46], mid: [0.010, 0.080, 0.14], lo: [0.003, 0.034, 0.05], ext: [0.12, 0.016, 0.012], ks: 0.0092, amb: 1.1, sun: 0.9, ray: 1, caus: 0.35, lamp: 0, down: 70 },
+  { d: 0, hi: [0.060, 0.36, 0.45], mid: [0.0085, 0.105, 0.155], lo: [0.003, 0.036, 0.060], ext: [0.12, 0.017, 0.012], ks: 0.0085, amb: 1.5, sun: 1.6, ray: 1, caus: 1, lamp: 0, down: 50 },
+  { d: 80, hi: [0.024, 0.25, 0.34], mid: [0.0055, 0.060, 0.112], lo: [0.002, 0.024, 0.042], ext: [0.12, 0.016, 0.012], ks: 0.0082, amb: 1.1, sun: 0.9, ray: 1, caus: 0.35, lamp: 0, down: 70 },
   { d: 200, hi: [0.010, 0.13, 0.25], mid: [0.0022, 0.027, 0.062], lo: [0.0008, 0.009, 0.022], ext: [0.12, 0.022, 0.017], ks: 0.0085, amb: 0.42, sun: 0.18, ray: 0.5, caus: 0, lamp: 0.55, down: 100 },
   { d: 300, hi: [0.0030, 0.050, 0.125], mid: [0.0009, 0.0115, 0.032], lo: [0.0004, 0.0040, 0.0115], ext: [0.060, 0.028, 0.025], ks: 0.0108, amb: 0.20, sun: 0.04, ray: 0.22, caus: 0, lamp: 1, down: 120 },
   { d: 600, hi: [0.0009, 0.0165, 0.052], mid: [0.0004, 0.0042, 0.0140], lo: [0.0002, 0.0015, 0.0048], ext: [0.055, 0.031, 0.030], ks: 0.0135, amb: 0.085, sun: 0, ray: 0, caus: 0, lamp: 1, down: 150 },
@@ -96,12 +96,12 @@ export function updateOptics(depth: number, depthBelow: number, above: boolean, 
   let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].d < depth) i++;
   const a = KEYS[i], b = KEYS[i + 1], t = Math.min(1, Math.max(0, (depth - a.d) / (b.d - a.d))), m = (x: number, y: number) => x + (y - x) * t;
   const col = (o: { value: THREE.Color }, p: number[], q: number[], go: number[]) => { const f = (k: number) => { const v = m(p[k], q[k]); return v + (Math.max(v, go[k]) - v) * transit; }; o.value.setRGB(f(0), f(1), f(2)); };
-  col(G.uWHi, a.hi, b.hi, [0.004, 0.060, 0.130]); col(G.uWMid, a.mid, b.mid, [0.0015, 0.020, 0.050]); col(G.uWLo, a.lo, b.lo, [0.0006, 0.006, 0.016]);
-  G.uExt.value.set(m(a.ext[0], b.ext[0]), m(a.ext[1], b.ext[1]), m(a.ext[2], b.ext[2])).multiplyScalar(1 - transit * 0.985);
-  G.uKs.value = m(a.ks, b.ks) * (1 - transit * 0.965); G.uDownH.value = m(a.down, b.down) + transit * 260;
+  col(G.uWHi, a.hi, b.hi, [0.005, 0.078, 0.150]); col(G.uWMid, a.mid, b.mid, [0.0018, 0.030, 0.064]); col(G.uWLo, a.lo, b.lo, [0.0006, 0.008, 0.019]);
+  G.uExt.value.set(m(a.ext[0], b.ext[0]), m(a.ext[1], b.ext[1]), m(a.ext[2], b.ext[2])).multiplyScalar(1 - transit * 0.993);
+  G.uKs.value = m(a.ks, b.ks) * (1 - transit * 0.983); G.uDownH.value = m(a.down, b.down) + transit * 260;
   G.uRay.value = m(a.ray, b.ray); G.uCaus.value = m(a.caus, b.caus);
   L.hemi.color.copy(G.uWHi.value).multiplyScalar(1 / Math.max(1e-4, G.uWHi.value.b)); L.hemi.groundColor.copy(L.hemi.color).multiplyScalar(0.28);
-  L.hemi.intensity = m(a.amb, b.amb) * (1 - transit) + transit * 1.5; L.sun.color.set('#c8fff2'); L.sun.intensity = m(a.sun, b.sun) + transit * 0.7;
+  L.hemi.intensity = m(a.amb, b.amb) * (1 - transit) + transit * 1.25; L.sun.color.set('#c8fff2'); L.sun.intensity = m(a.sun, b.sun) + transit * 1.9;
   const I = m(a.lamp, b.lamp) * lampGain; G.uLampI.value = I;
   L.lamps.forEach((l) => { l.intensity = I; });
 }
