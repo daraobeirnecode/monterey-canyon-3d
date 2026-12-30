@@ -7,14 +7,17 @@ import { fbm, noise, ridged, smooth } from './noise';
 import { G, SUN_AIR } from './optics';
 import type { SurfaceMaps } from './textures';
 
+/** One sentence for the About panel. */
+export const TERRAIN_DETAIL_NOTE = 'Detail finer than the survey grid (small gullies, rock ledges, cracks, scree, sand ripples) is generated, relief shading on steep slopes is sharpened, and rock types are inferred, so none of these are survey data.';
+
 type Kind = 'region' | 'tile' | 'patch' | 'prop';
 
 /** PBR ground: slope- and depth-driven mud, bedded rock and coastal land, textured triplanar in world space. */
 export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<string, THREE.IUniform>, opts: { low?: boolean; tint?: string } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: opts.tint ?? '#ffffff', roughness: 0.92, metalness: 0 });
-  m.defines = { ...m.defines, ['K_' + kind.toUpperCase()]: 1, ...(opts.low ? { LOW: 1 } : {}) };
+  m.defines = { ...m.defines, WANDER: opts.low ? '4.' : '5.' /* a blurred mip, so the bends are smooth */, ['K_' + kind.toUpperCase()]: 1, ...(opts.low ? { LOW: 1 } : {}) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, G, shared, { tRock: { value: maps.rock }, tMud: { value: maps.mud } });
+    Object.assign(s.uniforms, G, shared, { tRock: { value: maps.rock }, tMud: { value: maps.mud }, tCrack: { value: maps.crack }, tScree: { value: maps.scree }, tGully: { value: maps.gully } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 vP,vWp,vNw; varying float vIn; uniform float uVE,uMorph,uGrow; uniform vec2 uOrg;
       #ifdef K_TILE
@@ -48,7 +51,7 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
       vNw=normalize(mat3(modelMatrix)*objectNormal);`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\n vWp=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
-      varying vec3 vP,vWp,vNw; varying float vIn; uniform sampler2D tRock,tMud,tRelief,tFar,tShade,tShadeFar,tLand,tLandFar; uniform vec4 uBox,uFar,uRect,uHole; uniform float uMorph,uGrow;
+      varying vec3 vP,vWp,vNw; varying float vIn; uniform sampler2D tRock,tMud,tCrack,tScree,tGully,tRelief,tFar,tShade,tShadeFar,tLand,tLandFar; uniform vec4 uBox,uFar,uRect,uHole; uniform float uMorph,uGrow;
       vec3 gN; float gR,gAO,gSun;
       vec3 unpackN(vec4 r){ return normalize(vec3((r.x*2.-1.)*uVE,r.y,(r.z*2.-1.)*uVE)); }
       vec4 S(sampler2D t,vec2 u){ vec4 a=texture2D(t,u); a.xy=a.xy*2.-1.; return a; }
@@ -58,28 +61,37 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         rt=vec3(0.,a.y,a.x)*w.x+vec3(b.x,b.y,0.)*w.z; float k=w.x+w.z+1e-3;
         rt+=vec3(c.x,0.,c.y)*w.y*.8; rh=(a.zw*w.x+b.zw*w.z+c.zw*w.y);
         mt=vec3(c.x,0.,c.y)*(w.y+.35)+rt*.18; mh=c.zw; }
+      /** Explicit gradients: these are read inside branches, and the scale steps with distance. */
+      vec4 SG(sampler2D t,vec2 u,vec2 gx,vec2 gy){ vec4 a=textureGrad(t,u,gx,gy); a.xy=a.xy*2.-1.; return a; }
+      /** Joints and cracks on steep faces at one scale. */
+      vec3 crackAt(vec3 p,vec3 gx,vec3 gy,vec2 w,float L,out vec2 ht){ float k=1./L; vec4 a=SG(tCrack,p.zy*k,gx.zy*k,gy.zy*k),b=SG(tCrack,p.xy*k,gx.xy*k,gy.xy*k); ht=a.zw*w.x+b.zw*w.y; return vec3(b.x*w.y,a.y*w.x+b.y*w.y,a.x*w.x); }
+      /** Slope of a train of sharp-crested ripples with phase ph, fading out before it can alias. */
+      float ripple(float ph){ float a=6.2832*ph; return (cos(a)+.55*cos(2.*a+.5)+.25*cos(3.*a+1.))*(1.-smoothstep(.12,.42,fwidth(ph))); }
       float iso(float e,float s){ float x=e/s,w=fwidth(x); float d=abs(fract(x-.5)-.5); return (1.-smoothstep(w*.5,w*1.5,d))*(1.-smoothstep(.15,.5,w)); }
       float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       /** Broad patchiness about 0. Two turned, unequal samples hide the texture repeat. */
       float patchy(vec2 p,float L){ return (texture2D(tMud,p/L).w+texture2D(tMud,vec2(p.x*.829+p.y*.559,p.y*.829-p.x*.559)/(L*1.618)+.3).w-1.2)*.7; }
       /** Crop, soil and stubble tones, one per field. */
-      vec3 crop(float h){ return h<.30?vec3(.085,.125,.042):h<.52?vec3(.200,.150,.105):h<.78?vec3(.140,.165,.065):vec3(.300,.245,.145); }
+      vec3 crop(float h){ return h<.32?vec3(.070,.135,.036):h<.52?vec3(.185,.128,.086):h<.76?vec3(.135,.185,.058):vec3(.345,.280,.160); }
       /** Fields in valley-aligned blocks. Each level fades to its average before it can alias. */
       vec3 fields(vec2 p){ vec2 q=vec2(p.x*.766+p.y*.643,p.y*.766-p.x*.643), a=q/vec2(430.,250.), b=q/vec2(1720.,1250.); vec2 wa=fwidth(a),wb=fwidth(b); float fa=max(wa.x,wa.y),fb=max(wb.x,wb.y);
-        vec3 c=mix(vec3(.172,.162,.086),crop(hash(floor(b)+7.)),.45*(1.-smoothstep(.2,.7,fb))); vec2 g=abs(fract(a)-.5); float road=smoothstep(.5-.035-fa,.5-fa*.5,max(g.x,g.y));
+        vec3 c=mix(vec3(.172,.162,.086),crop(hash(floor(b)+7.)),.70*(1.-smoothstep(.2,.7,fb))); vec2 g=abs(fract(a)-.5); float road=smoothstep(.5-.035-fa,.5-fa*.5,max(g.x,g.y));
         return mix(c,mix(crop(hash(floor(a))),vec3(.25,.21,.15),road*.6),.75*(1.-smoothstep(.2,.7,fa))); }
       /** Dry-land cover inferred from elevation, slope, aspect and distance to the sea. Illustrative, not a mapped land-cover product. */
-      vec3 landCol(vec3 n,float e,float slope,vec2 lc,float d,float grit,float occ){
+      vec3 landCol(vec3 n,float e,float slope,vec2 lc,float d,float grit,float occ,float gran){
         float sd=lc.x, big=patchy(vWp.xz,9700.), mid=patchy(vWp.xz.yx,2300.), sm=patchy(vWp.xz,310.);
         vec3 sand=mix(vec3(.47,.41,.31),vec3(.60,.54,.42),d), gold=mix(vec3(.225,.185,.098),vec3(.345,.290,.160),d), scrub=mix(vec3(.078,.086,.044),vec3(.150,.150,.078),d), wood=mix(vec3(.020,.036,.018),vec3(.052,.074,.034),d), rk=mix(vec3(.13,.12,.11),vec3(.29,.265,.225),grit);
         float sea=exp(-max(sd,0.)/17000.), north=-n.z*.9-n.x*.35; // fog-fed coast and shaded slopes stay green; the interior dries to gold
         float wet=sea*.62+north*.75+smoothstep(80.,520.,e)*.20+big*.75+mid*.75+sm*.3;
         vec3 c=mix(gold,scrub,smoothstep(.10,.42,wet)); c=mix(c,wood,smoothstep(.50,.76,wet)*smoothstep(12.,70.,e+mid*40.));
-        float farm=lc.y*smoothstep(170.,90.,e)*smoothstep(500.,1300.,sd+mid*900.); c=mix(c,fields(vWp.xz),farm*.92);
+        c*=mix(.62,1.42,smoothstep(.25,.75,grit)); // shrub clumps and bare ground between them
+        float farm=lc.y*smoothstep(170.,90.,e)*smoothstep(500.,1300.,sd+mid*900.); c=mix(c,fields(vWp.xz)*1.12,farm*.95);
         c=mix(c,mix(vec3(.105,.110,.052),vec3(.200,.170,.105),d),smoothstep(3.2,1.2,e+sm*2.)*smoothstep(150.,500.,sd)*(1.-smoothstep(9000.,14000.,sd))); // tidal marsh and mudflat
         float dune=smoothstep(1100.,350.,sd+(mid+sm)*900.)*smoothstep(45.,22.,e)*lc.y; c=mix(c,mix(sand*.86,scrub*1.25,smoothstep(-.02,.16,sm+mid)),dune*.85);
         c=mix(c,rk,smoothstep(.10,.30,slope+sm*.1)*.7); // sea cliffs and steep cuts
-        float beach=smoothstep(140.,60.,sd+sm*60.)*smoothstep(11.,5.,e); c=mix(c,sand,beach);
+        float head=max(gran,smoothstep(.7,.2,lc.y)*.8); // rocky headlands: bare granite and terraces at the edge, sand only in coves
+        c=mix(c,mix(rk,mix(vec3(.17,.165,.155),vec3(.43,.41,.375),grit),gran),head*smoothstep(260.,190.,sd+(mid+sm)*300.+(grit-.5)*160.)*.9);
+        float beach=smoothstep(170.,70.,sd+sm*60.)*smoothstep(11.,5.,e)*(1.-head*smoothstep(-.12,.06,sm+mid*.6)); c=mix(c,sand*1.08,beach);
         return c*mix(.74,1.14,occ); }
       float caus(vec2 p){ float t=uTime*.4; vec2 q=p*.42; float a=0.; for(int i=0;i<3;i++){ q+=vec2(sin(q.y*1.7+t),cos(q.x*1.5-t*.9))*.55; a+=abs(sin(q.x+q.y)); } return pow(max(0.,1.-a*.42),3.); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -126,7 +138,7 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         #endif
         vec3 w=pow(abs(n),vec3(5.)); w/=w.x+w.y+w.z;
         // Texture scale follows distance (factor 4 per level), so detail stays crisp from 1 m to 50 km.
-        float lod=max(0.,log2(max(dist,.2)/2.2)*.5), l=floor(lod), f=smoothstep(.25,.9,lod-l), L=2.6*exp2(2.*l);
+        float dry0=uAbove>.5?smoothstep(-20.,20.,lc.x):0., lod=max(0.,log2(max(dist,.2)/2.2)*.5), l=floor(lod), f=smoothstep(.25,.9,lod-l), L=2.6*exp2(2.*l);
         #ifdef K_PROP
         vec3 p=vWp-uSite;
         #else
@@ -139,7 +151,9 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         rt=mix(rt,rt2*.85,f)+rt2*.45; rh=mix(rh,rh2,f*.7+.15); mt=mix(mt,mt2*.85,f)+mt2*.35; mh=mix(mh,mh2,f*.7+.15);
         float far=smoothstep(150.,2500.,dist), ang=acos(clamp(n.y,-1.,1.))*57.3;
         // Mud drapes gentle ground and ledge tops; bare rock shows on steep faces.
-        float slant=ang/mix(1.,mix(1.,1.6,step(1.5,uVE)),far), band=.5, ledge=0., hollow=0.;
+        float slant=ang/mix(1.,mix(1.,1.6,step(1.5,uVE)),far), band=.5, ledge=0., hollow=0., cut=0.; vec3 gull=vec3(0.);
+        // Granitic ground around the Monterey Peninsula and Carmel Canyon, sedimentary beds elsewhere. A broad simplification, not a geologic map.
+        float gran=smoothstep(.50,.56,ruv.y+(texture2D(tMud,vWp.xz/21000.).w-.6)*.10)*smoothstep(.56,.68,ruv.x)*smoothstep(1.02,.92,ruv.x);
         #ifndef K_PROP
         { // Bedding: layers follow elevation with a slight dip and warp, so they run level around spurs and gullies.
           float H=dot(vWp.xz,vec2(.8,.6)), E=e+dot(vWp.xz,vec2(.016,-.010))+(texture2D(tMud,vWp.xz/6100.).z-.4)*90.;
@@ -147,34 +161,64 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
           #ifndef LOW
           float cl=smoothstep(160.,30.,dist); if(cl>0.){ vec4 c=S(tRock,vec2(H/95.,E/13.)); t=mix(t,c.w*.5+t*.5,cl); y=mix(y,c.y*.6+y*.4,cl); }
           #endif
+          // Gullies too small for the survey grid, cut straight down the slopes.
+          vec2 gw=n.xz*n.xz; gw/=gw.x+gw.y+1e-5; float gk=smoothstep(9.,21.,ang)*smoothstep(40.,900.,dist)*(1.-dry0); vec2 gu=vWp.zx+textureLod(tMud,vWp.xz/5400.,WANDER).zw*1100.; // wander, so gullies never run parallel
+          { vec4 g=S(tGully,vec2(gu.x/2900.,e/1300.)),h=S(tGully,vec2(gu.y/2900.+.4,e/1300.)); vec2 gx=vec2(g.x*gw.x,h.x*gw.y); cut=g.w*gw.x+h.w*gw.y;
+            #ifndef LOW
+            float gf=smoothstep(9000.,2500.,dist); if(gf>0.){ vec4 u=S(tGully,vec2(gu.x/610.+.2,e/300.)),v=S(tGully,vec2(gu.y/610.+.7,e/300.)); gx+=vec2(u.x*gw.x,v.x*gw.y)*.7*gf; cut=max(cut,(u.w*gw.x+v.w*gw.y)*.8*gf); }
+            #endif
+            gull=vec3(gx.y,0.,gx.x)*gk; cut*=gk; }
           float steep=mix(1.,smoothstep(9.,20.,slant),far); /* no level lines on gentle ground, where they would read as contours */ band=mix(.5,smoothstep(.40,.78,t),steep); ledge=y*steep; hollow=smoothstep(.86,.62,gAO); }
         #endif
         // Hard beds and spurs stand bare; hollows and gully floors collect sediment.
-        float rock=smoothstep(mix(15.,9.,far),mix(35.,23.,far),slant+(rh.x-.5)*26.*(1.-far*.6)-rt.y*8.+(band-.5)*mix(5.,11.,far)-hollow*mix(2.,6.,far));
+        float rock=smoothstep(mix(15.,9.,far),mix(35.,23.,far),slant+(rh.x-.5)*26.*(1.-far*.6)-rt.y*8.+(band-.5)*mix(5.,11.,far)-hollow*mix(2.,6.,far)+smoothstep(.10,.0,cut)*3.-cut*16.);
         #ifdef K_PROP
         rock=smoothstep(.72,.35,n.y+(mh.x-.45)*.5);
         #endif
-        vec3 tilt=mix(mt*.5,rt*1.7,rock)*mix(1.,mix(.22,.42,rock),far); tilt.y+=ledge*rock*mix(.5,1.5,far); if(uAbove>.5) tilt*=mix(.42,1.,far); /* softer in hard sunlight */ vec3 nn=normalize(n+tilt);
+        vec3 tilt=mix(mt*.5,rt*1.7,rock)*mix(1.,mix(.22,.42,rock),far); tilt.y+=ledge*rock*mix(.7,1.7,far); if(uAbove>.5) tilt*=mix(.60,1.,far); /* softer in hard sunlight */ tilt+=gull*mix(.55,.95,rock);
+        // Crisp close detail: jointed rock on faces, broken stone on aprons, ripples on level sand.
+        float chip=rh.y, joint=.5, stone=0.;
+        #ifdef LOW
+        float fl=1.-far; // phones and tablets skip this layer in distant views
+        #else
+        float fl=mix(1.,.30,far);
+        #endif
+        { float S0=L*.5; vec3 gx=dFdx(p),gy=dFdy(p);
+          if(rock>.03&&fl>.01){ vec2 cw=w.xz+1e-4; cw/=cw.x+cw.y; vec2 ha,hb; vec3 a=crackAt(p,gx,gy,cw,S0,ha),b=crackAt(p,gx,gy,cw,S0*4.,hb); tilt+=mix(a,b,f)*rock*fl*(1.-w.y*.6); ha=mix(ha,hb,f); joint=ha.x; chip=ha.y; }
+          if(rock<.97&&fl>.01){ stone=(1.-rock)*(.16+.84*smoothstep(9.,17.,slant+(mh.y-.5)*9.))*fl; vec2 q=p.xz/S0; vec4 a=SG(tScree,q,gx.xz/S0,gy.xz/S0),b=SG(tScree,q*.25,gx.xz/S0*.25,gy.xz/S0*.25); a=mix(a,b,f); tilt+=vec3(a.x,0.,a.y)*stone; chip=mix(a.w,chip,rock); joint=mix(a.z*1.4,joint,rock); }
+          { float on=smoothstep(0.,.2,fl); chip=mix(rh.y,chip,on); joint=mix(.5,joint,on); } // fades with the layer, so nothing pops
+          #ifndef K_PROP
+          float sand=(1.-rock)*smoothstep(11.,4.,ang)*(1.-dry0), wob=mh2.y*1.1; // crest directions repeat a whole number of times per 665.6 m, so patch and tile agree
+          { float near=smoothstep(45.,8.,dist)*smoothstep(.42,.60,mh2.x+.12); tilt.xz+=sand*(near*.17*ripple(dot(p.xz,vec2(2100.,1400.)/665.6)+wob*2.)*vec2(.83,.55)+smoothstep(320.,60.,dist)*.07*ripple(dot(p.xz,vec2(290.,-190.)/665.6)+wob)*vec2(.84,-.55));
+            float big=textureLod(tMud,vWp.xz/5400.,WANDER).w*6.;
+            #ifndef LOW
+            big=patchy(vWp.zx,1700.)*2.2;
+            #endif
+            tilt.xz+=sand*(hollow*.10*ripple(dot(vWp.xz,vec2(.0155,.0085))+big)*vec2(.88,.48)); }
+          #endif
+        }
+        vec3 nn=normalize(n+tilt);
         float cav=mix(mh.x,rh.x,rock); float occ=mix(smoothstep(.05,.62,cav),1.,.38);
         vec3 col; float R;
         float shoreW=max(fwidth(lc.x),12.), dry=uAbove>.5?smoothstep(-shoreW,shoreW,lc.x):0.;
         vec3 land=vec3(0.),sub=vec3(0.); R=.93;
-        if(dry>0.) land=landCol(n,e,slope,lc,mh.y,rh.y,occ);
+        if(dry>0.) land=landCol(n,e,slope,lc,mh.y,mix(rh.y,chip,.6),occ,gran);
         if(dry<1.){
           float d=max(-e,0.);
           vec3 mudA=mix(vec3(.30,.27,.19),vec3(.225,.225,.175),smoothstep(20.,200.,d)); mudA=mix(mudA,vec3(.225,.207,.180),smoothstep(400.,1600.,d)); mudA=mix(mudA,vec3(.245,.226,.198),smoothstep(2200.,3000.,d));
           vec3 mud=mudA*(.58+.80*mh.y)*mix(.82,1.08,occ);
           vec3 rk=mix(vec3(.040,.038,.036),vec3(.250,.222,.186),smoothstep(.15,.85,rh.y)); rk=mix(rk,vec3(.17,.105,.060),smoothstep(.55,.85,rh2.y)*.35); rk*=mix(.35,1.18,smoothstep(.10,.60,rh.x));
+          rk=mix(rk,mix(vec3(.055,.056,.060),vec3(.285,.280,.270),smoothstep(.2,.8,mix(rh.y,chip,.6))),gran*.75); rk*=mix(.62,1.22,smoothstep(.15,.75,chip))*mix(.45,1.06,smoothstep(.16,.42,joint));
           if(uAbove>.5) rk=mix(rk,vec3(.150,.134,.112),.5*(1.-far));
           #ifndef K_PROP
-          rk*=mix(vec3(.50,.47,.46),vec3(1.48,1.40,1.24),band); // dark and pale beds
+          rk*=mix(mix(vec3(.40,.38,.38),vec3(1.62,1.52,1.33),band),vec3(.95),gran*.7); rk*=mix(vec3(1.),mix(vec3(.40,.43,.49),vec3(.74,.75,.78),1.-far),smoothstep(mix(17.,12.,far),mix(33.,25.,far),slant)); // bare steep faces are the darkest ground // dark and pale beds
           // Talus: broken rock on aprons below the walls.
-          float talus=smoothstep(7.,13.,slant)*(1.-smoothstep(20.,29.,slant))*smoothstep(.0,.6,hollow)*smoothstep(60.,160.,d); mud=mix(mud,mix(vec3(.075,.070,.063),vec3(.235,.212,.180),smoothstep(.25,.8,mix(rh2.y,mh.y,.4))),talus*.55);
-          // Canyon and gully floors: finer, greyer sediment.
-          mud=mix(mud,mud*vec3(.80,.83,.88),hollow*(1.-smoothstep(5.,14.,slant))*smoothstep(60.,250.,d));
+          float talus=smoothstep(7.,13.,slant)*(1.-smoothstep(20.,29.,slant))*smoothstep(.0,.6,hollow)*smoothstep(60.,160.,d); mud=mix(mud,mix(vec3(.060,.057,.053),vec3(.265,.240,.203),smoothstep(.2,.8,mix(rh2.y,chip,.65))),talus*.75); mud*=mix(1.,mix(.60,1.34,chip),min(1.,stone*1.1));
+          // Canyon floors carry pale sand; narrow gullies trap darker mud.
+          mud*=mix(vec3(1.),vec3(1.34,1.29,1.17),hollow*(1.-smoothstep(4.,10.,slant))*smoothstep(40.,150.,d)); mud*=1.-.42*smoothstep(.12,.5,cut);
           #endif
           // Silt settles on every upward-facing step.
-          rk=mix(rk,mud*.92,smoothstep(.30,.75,nn.y)*mix(.72,.38,far));
+          rk=mix(rk,mud*.92,smoothstep(.30,.75,nn.y)*mix(.72,.16,far));
           sub=mix(mud,rk,rock);
           #ifndef K_PROP
           if(uAbove>.5){ // pale shelf sand to darker deep mud
@@ -182,6 +226,19 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
             sub*=mix(mix(vec3(1.34,1.33,1.29),vec3(.90,.93,1.0),smoothstep(60.,2600.,d)),vec3(.94,.92,.90),rock*.85)*(1.+m1*.9+m2*.6);
             sub=mix(sub,sub*vec3(.72,.79,.85),shelf*smoothstep(22.,55.,d+m2*50.)*.8); // muddier mid shelf
             sub=mix(sub,vec3(.150,.135,.108)*(.7+.6*rh.y),shelf*smoothstep(1.6,5.,slant+m2*3.)*.6); // rough reef ground
+            // Seen from afar: crests bleached, flanks dark, canyon floors pale with sand, and the slope below the shelf greyer than the shelf itself.
+            sub*=mix(vec3(1.),mix(vec3(.60,.63,.69),vec3(1.34,1.31,1.25),smoothstep(.70,.98,gAO)),far*.8*smoothstep(3.,9.,ang)); sub*=mix(vec3(1.),vec3(1.55,1.50,1.38),far*smoothstep(.93,.78,gAO)*smoothstep(5.,2.,ang)*smoothstep(150.,400.,d));
+            sub*=mix(vec3(1.),vec3(.74,.78,.85),far*smoothstep(130.,420.,d)*smoothstep(1.2,4.,ang)*smoothstep(-.10,.14,m1+m2*.8)); sub*=1.+.16*(1.-smoothstep(90.,140.,d));
+            { // Shelf: coarse-sand patches with crisp edges, and low bedrock reefs with their beds showing, most of them off rocky shores.
+              #ifdef LOW
+              float pa=m1, pb=0.; vec4 rf=vec4(rh,rh);
+              #else
+              float pa=patchy(vWp.xz*vec2(1.,.55),3900.), pb=patchy(vWp.xz,640.)*.6; vec4 rf=texture2D(tCrack,vWp.xz/2300.);
+              #endif
+              float fl2=shelf*smoothstep(5.,2.,ang), pt=pa+m2*.45+(mh.y-.6)*.25, pw=fwidth(pt)+.07; sub*=mix(vec3(1.),vec3(.70,.69,.70),fl2*smoothstep(.16-pw,.16+pw,pt)*.6);
+              vec4 rs=texture2D(tRock,vec2(dot(vWp.xz,vec2(.5,.866))/5200.,dot(vWp.xz,vec2(.866,-.5))/1500.));
+              float shore=smoothstep(6000.,500.,-lc.x)*max(gran,smoothstep(.40,.22,ruv.y)), rv=m1*1.1+m2*1.5+pb+(rs.z-.45)*.4+(rh.y-.5)*.12+shore*.34-.60, reef=fl2*smoothstep(-.09,.09,rv);
+              sub=mix(sub,mix(vec3(.045,.047,.046),mix(vec3(.190,.172,.142),vec3(.185,.187,.185),gran),smoothstep(.25,.75,mix(rs.w,rf.w,.35+.5*gran))),reef*.85); }
             sub*=mix(vec3(.70,.71,.72),vec3(1.),smoothstep(0.,420.,-lc.x)); // damp band just below 0 m
           }
           #else
@@ -222,11 +279,13 @@ function boxBlur(src: Float32Array, w: number, h: number, r: number) {
 function reliefTexture(g: Raster) {
   const { w, h, z } = g, px = new Uint8Array(w * h * 4), dx = (g.x1 - g.x0) / (w - 1), dz = (g.z1 - g.z0) / (h - 1);
   const q = 40.5 / dx, b1 = boxBlur(z, w, h, Math.max(2, Math.round(6 * q))), b2 = boxBlur(z, w, h, Math.max(4, Math.round(32 * q)));
+  // Crests and gully floors are sharpened for shading only, and only on slopes, so survey noise on the flat shelf stays quiet.
+  const b0 = boxBlur(z, w, h, Math.max(1, Math.round(2 * q)));
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
-    const c0 = Math.max(0, c - 1), c1 = Math.min(w - 1, c + 1), r0 = Math.max(0, r - 1), r1 = Math.min(h - 1, r + 1), j = r * w + c, i = j * 4;
-    let nx = -(z[r * w + c1] - z[r * w + c0]) / ((c1 - c0) * dx), nz = -(z[r1 * w + c] - z[r0 * w + c]) / ((r1 - r0) * dz); const l = 1 / Math.hypot(nx, 1, nz); nx *= l; nz *= l;
+    const c0 = Math.max(0, c - 1), c1 = Math.min(w - 1, c + 1), r0 = Math.max(0, r - 1), r1 = Math.min(h - 1, r + 1), j = r * w + c, i = j * 4, L = r * w + c0, R = r * w + c1, U = r0 * w + c, D = r1 * w + c, sx = 1 / ((c1 - c0) * dx), sz = 1 / ((r1 - r0) * dz);
+    let nx = -(z[R] - z[L]) * sx, nz = -(z[D] - z[U]) * sz; const k = 0.75 * smooth(0.06, 0.24, Math.hypot(nx, nz)); nx -= k * (z[R] - b0[R] - z[L] + b0[L]) * sx; nz -= k * (z[D] - b0[D] - z[U] + b0[U]) * sz; const l = 1 / Math.hypot(nx, 1, nz); nx *= l; nz *= l;
     px[i] = (nx * 0.5 + 0.5) * 255; px[i + 1] = l * 255; px[i + 2] = (nz * 0.5 + 0.5) * 255;
-    px[i + 3] = 255 * Math.min(1, Math.max(0.16, 0.86 + (z[j] - b1[j]) / 260 + (z[j] - b2[j]) / 1500));
+    px[i + 3] = 255 * Math.min(1, Math.max(0.16, 0.86 + Math.max(-0.12, Math.min(0.12, (z[j] - b0[j]) / 70)) + (z[j] - b1[j]) / 260 + (z[j] - b2[j]) / 1500));
   }
   const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
@@ -323,7 +382,7 @@ export class Patch {
       const wv = noise(lx / 17 + 5, lz / 17) * 3.2; h += rock * (ridged((al + wv) / 11, dn / 44, 3) - 0.42) * 4.4; h -= rock * smooth(0.75, 0.98, 1 - Math.abs(noise((al + wv * 0.6) / 5.5 + 40, dn / 40))) * 0.9;
       // Bedding ledges: resistant layers stand out as steps.
       for (const [T, k2, s] of [[2.3, 0.8, 0], [0.62, 0.62, 9]] as const) {
-        const q = h / T + noise(lx / 31 + s, lz / 31) * 0.7 + noise(lx / 6 + s, lz / 6) * 0.22, f = q - Math.floor(q), step = smooth(0.5, 0.96, f) * 0.86 + f * 0.14;
+        const q = h / T + noise(lx / 31 + s, lz / 31) * 0.7 + noise(lx / 6 + s, lz / 6) * 0.22, f = q - Math.floor(q), step = smooth(0.62, 0.95, f) * 0.9 + f * 0.1; // flat treads, sharp risers
         h += T * (step - f) * rock * k2 * smooth(-0.35, 0.25, noise(lx / 13 + 3 * s, lz / 13 + 2));
       }
       h += rock * (ridged(lx / 2.3, lz / 2.3, 4) - 0.4) * 0.52 + fbm(lx / 1.5, lz / 1.5, 3) * (0.018 + 0.187 * rock);
