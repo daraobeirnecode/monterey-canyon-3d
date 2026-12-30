@@ -1,17 +1,22 @@
 import type { Dem } from './data';
 
+type Name = readonly [text: string, lat: number, lon: number, align: CanvasTextAlign, wide?: boolean];
+const TOWNS: Name[] = [['Santa Cruz', 36.99, -122.03, 'center'], ['Moss Landing', 36.85, -121.735, 'right'], ['Monterey', 36.60, -121.735, 'right']];
+/** Canyon names. The last entries only appear when the inset is wide enough. */
+const CANYONS: Name[] = [['Monterey Canyon', 36.455, -122.40, 'center'], ['Soquel Canyon', 36.90, -122.03, 'center', true], ['Carmel Canyon', 36.50, -121.735, 'right', true]];
+
 /** Small shaded-relief overview: coastline, canyon axis, stops, live camera. */
 export class Minimap {
   private bg: HTMLCanvasElement; private ctx: CanvasRenderingContext2D; private w: number; private h: number;
-  constructor(canvas: HTMLCanvasElement, private dem: Dem, private onPick: (i: number) => void) {
+  constructor(private canvas: HTMLCanvasElement, private dem: Dem, private onPick: (i: number) => void) {
     const asp = (dem.x1 - dem.x0) / (dem.z1 - dem.z0);
     this.h = 300; this.w = Math.round(this.h * asp);
-    canvas.width = this.w; canvas.height = this.h;
+    canvas.width = this.w * 2; canvas.height = this.h * 2;
     this.ctx = canvas.getContext('2d')!; this.bg = document.createElement('canvas');
     this.bg.width = this.w; this.bg.height = this.h; this.paint();
     canvas.addEventListener('click', (e) => {
-      const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * this.w, y = ((e.clientY - r.top) / r.height) * this.h;
-      let best = -1, bd = 26;
+      const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * this.w, y = ((e.clientY - r.top) / r.height) * this.h, u = this.w / r.width;
+      let best = -1, bd = 18 * u;
       dem.meta.stops.forEach((s) => { const [a, b] = this.px(...dem.toXZ(s.subject.lat, s.subject.lon)); const d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; best = s.stop; } });
       if (best > 0) this.onPick(best);
     });
@@ -31,17 +36,26 @@ export class Minimap {
       const coast = z > 0 !== e(x + 1, y) > 0 || z > 0 !== e(x, y + 1) > 0, k = (y * w + x) * 4;
       im.data.set(coast ? [240, 228, 200, 255] : [rgb[0] * sh, rgb[1] * sh, rgb[2] * sh, 255], k);
     }
-    c.putImageData(im, 0, 0);
+    c.putImageData(im, 0, 0); c.lineJoin = 'round';
     c.strokeStyle = 'rgba(255,182,92,.85)'; c.lineWidth = 2.2; c.beginPath();
     dem.thalweg.forEach((p, i) => { const [a, b] = this.px(p.x, p.z); if (i) c.lineTo(a, b); else c.moveTo(a, b); }); c.stroke();
-    c.font = '600 14px "Barlow Semi Condensed",sans-serif'; c.fillStyle = '#fff6e2'; c.shadowColor = '#04121d'; c.shadowBlur = 5;
-    for (const [n, la, lo, al] of [['Santa Cruz', 36.985, -122.03, 'center'], ['Moss Landing', 36.828, -121.80, 'right'], ['Monterey', 36.612, -121.905, 'right']] as const) { const [a, b] = this.px(...dem.toXZ(la, lo)); c.textAlign = al; c.fillText(n, a, b); }
+  }
+  /** Place names and a distance bar, sized in CSS pixels. */
+  private names(css: number, u: number) {
+    const c = this.ctx, small = css < 180; c.lineJoin = 'round'; c.strokeStyle = 'rgba(4,18,29,.8)'; c.lineWidth = 2.6 * u;
+    const put = (t: string, x: number, y: number, al: CanvasTextAlign, col: string) => { c.textAlign = al; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); };
+    c.font = `600 ${(small ? 10.5 : 12) * u}px "Barlow Semi Condensed",sans-serif`; for (const [t, la, lo, al] of TOWNS) { const [x, y] = this.px(...this.dem.toXZ(la, lo)); put(t, x, y, al, '#fff6e2'); }
+    c.font = `italic 500 ${(small ? 11 : 12.5) * u}px "Spectral",Georgia,serif`; for (const [t, la, lo, al, wide] of CANYONS) if (!wide || css >= 190) { const [x, y] = this.px(...this.dem.toXZ(la, lo)); put(t, x, y, al, '#c9f1f0'); }
+    const kmBar = small ? 10 : 20, len = ((kmBar * 1000) / (this.dem.x1 - this.dem.x0)) * this.w, x = 10 * u, y = 12 * u;
+    c.beginPath(); c.moveTo(x, y - 3 * u); c.lineTo(x, y); c.lineTo(x + len, y); c.lineTo(x + len, y - 3 * u); c.stroke(); c.strokeStyle = '#eaf7f8'; c.lineWidth = 1.3 * u; c.stroke();
+    c.font = `500 ${10.5 * u}px "Barlow Semi Condensed",sans-serif`; c.strokeStyle = 'rgba(4,18,29,.8)'; c.lineWidth = 2.6 * u; put(`${kmBar} km`, x + len + 5 * u, y + 1 * u, 'left', '#eaf7f8');
   }
   draw(cx: number, cz: number, fx: number, fz: number, stop: number) {
-    const c = this.ctx; c.drawImage(this.bg, 0, 0);
+    const c = this.ctx, css = this.canvas.clientWidth || 200, u = this.w / css; // u = map units per CSS pixel, so type and dots keep their size
+    c.setTransform(2, 0, 0, 2, 0, 0); c.drawImage(this.bg, 0, 0); this.names(css, u);
     this.dem.meta.stops.forEach((s) => {
       const [a, b] = this.px(...this.dem.toXZ(s.subject.lat, s.subject.lon)), on = s.stop === stop;
-      c.beginPath(); c.arc(a, b, on ? 7 : 4.2, 0, 7); c.fillStyle = on ? '#ffb65c' : '#eaf7f8'; c.fill(); c.lineWidth = 1.6; c.strokeStyle = '#04121d'; c.stroke();
+      c.beginPath(); c.arc(a, b, (on ? 5 : css < 180 ? 2.4 : 3) * u, 0, 7); c.fillStyle = on ? '#ffb65c' : '#eaf7f8'; c.fill(); c.lineWidth = u; c.strokeStyle = '#04121d'; c.stroke();
     });
     let [x, y] = this.px(cx, cz); x = Math.min(this.w - 6, Math.max(6, x)); y = Math.min(this.h - 6, Math.max(6, y));
     const a = Math.atan2(fz, fx);
