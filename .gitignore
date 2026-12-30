@@ -15,3 +15,6 @@ run-claude.ps1
 PROMPT-v2.txt
 run-claude-v2.ps1
 claude-done.txt
+PROMPT-v3.txt
+run-claude-v3.ps1
+claude-done-v*.txt

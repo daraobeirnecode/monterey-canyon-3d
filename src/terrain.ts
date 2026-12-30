@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import type { Dem } from './data';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { sample, type Dem, type Raster } from './data';
 import { fbm, noise, ridged, smooth } from './noise';
-import { G } from './optics';
+import { G, SUN_AIR } from './optics';
 import type { SurfaceMaps } from './textures';
 
 type Kind = 'region' | 'tile' | 'patch' | 'prop';
@@ -31,8 +34,9 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
       vP=transformed; vNw=normalize(mat3(modelMatrix)*objectNormal);`)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\n vWp=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>
-      varying vec3 vP,vWp,vNw; uniform sampler2D tRock,tMud,tRelief; uniform vec4 uBox,uRect,uHole; uniform float uMorph;
-      vec3 gN; float gR,gAO;
+      varying vec3 vP,vWp,vNw; uniform sampler2D tRock,tMud,tRelief,tFar,tShade,tShadeFar; uniform vec4 uBox,uFar,uRect,uHole; uniform float uMorph;
+      vec3 gN; float gR,gAO,gSun;
+      vec3 unpackN(vec4 r){ return normalize(vec3((r.x*2.-1.)*uVE,r.y,(r.z*2.-1.)*uVE)); }
       vec4 S(sampler2D t,vec2 u){ vec4 a=texture2D(t,u); a.xy=a.xy*2.-1.; return a; }
       /** Triplanar rock and mud at one scale. xyz = tilt, w packs height and tone. */
       void layer(vec3 p,vec3 w,float L,float seed,out vec3 rt,out vec2 rh,out vec3 mt,out vec2 mh){
@@ -44,9 +48,6 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
       float caus(vec2 p){ float t=uTime*.4; vec2 q=p*.42; float a=0.; for(int i=0;i<3;i++){ q+=vec2(sin(q.y*1.7+t),cos(q.x*1.5-t*.9))*.55; a+=abs(sin(q.x+q.y)); } return pow(max(0.,1.-a*.42),3.); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
-        #if defined(K_REGION)||defined(K_TILE)
-        if(uCut.w>.5&&dot(vWp.xz,uCut.xy)<uCut.z) discard;
-        #endif
         #ifdef K_REGION
         if(vWp.x>uRect.x&&vWp.x<uRect.z&&vWp.z>uRect.y&&vWp.z<uRect.w) discard;
         #endif
@@ -56,14 +57,19 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         vec3 n=normalize(vNw); float dist=length(vFogV), e=vWp.y/uVE; gAO=1.;
         vec2 ruv=(vWp.xz-uBox.xy)/(uBox.zw-uBox.xy);
         #if defined(K_REGION)||defined(K_TILE)
-        { vec4 r=texture2D(tRelief,ruv); vec3 rn=normalize(vec3((r.x*2.-1.)*uVE,r.y,(r.z*2.-1.)*uVE)); gAO=r.w;
+        { vec4 r=texture2D(tRelief,ruv); vec3 rn=unpackN(r); gAO=r.w;
           #ifdef K_REGION
+          if(uAbove>.5){ // ease into the coarser surroundings over the last 2 km
+            vec2 eb=min(vWp.xz-uBox.xy,uBox.zw-vWp.xz); float k=smoothstep(0.,2000.,min(eb.x,eb.y)); vec4 q=texture2D(tFar,(vWp.xz-uFar.xy)/(uFar.zw-uFar.xy)); rn=normalize(mix(unpackN(q),rn,k)); gAO=mix(q.w,gAO,k); }
           n=rn;
           #else
           n=normalize(mix(rn,n,uMorph));
           #endif
         }
         #endif
+        // Cast shadows in air: tShade holds the height below which each point is hidden from the sun by other terrain.
+        gSun=1.;
+        if(uAbove>.5){ vec2 eb=min(vWp.xz-uBox.xy,uBox.zw-vWp.xz); float k=smoothstep(0.,2000.,min(eb.x,eb.y)), s=k>0.?texture2D(tShade,ruv).r:0.; if(k<1.) s=mix(texture2D(tShadeFar,(vWp.xz-uFar.xy)/(uFar.zw-uFar.xy)).r,s,k); gSun=smoothstep(-14.,22.,e-s); }
         #ifdef K_PROP
         float slope=1.;
         #else
@@ -88,7 +94,7 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
         #ifdef K_PROP
         rock=smoothstep(.72,.35,n.y+(mh.x-.45)*.5);
         #endif
-        vec3 tilt=mix(mt*.5,rt*1.7,rock)*mix(1.,.22,far); vec3 nn=normalize(n+tilt);
+        vec3 tilt=mix(mt*.5,rt*1.7,rock)*mix(1.,.22,far); if(uAbove>.5) tilt*=mix(.42,1.,far); /* softer in hard sunlight */ vec3 nn=normalize(n+tilt);
         float cav=mix(mh.x,rh.x,rock); float occ=mix(smoothstep(.05,.62,cav),1.,.38);
         vec3 col; float R;
         if(e>0.&&uAbove>.5){
@@ -104,35 +110,40 @@ export function groundMaterial(kind: Kind, maps: SurfaceMaps, shared: Record<str
           vec3 mudA=mix(vec3(.30,.27,.19),vec3(.225,.225,.175),smoothstep(20.,200.,d)); mudA=mix(mudA,vec3(.225,.207,.180),smoothstep(400.,1600.,d)); mudA=mix(mudA,vec3(.245,.226,.198),smoothstep(2200.,3000.,d));
           vec3 mud=mudA*(.58+.80*mh.y)*mix(.82,1.08,occ);
           vec3 rk=mix(vec3(.040,.038,.036),vec3(.250,.222,.186),smoothstep(.15,.85,rh.y)); rk=mix(rk,vec3(.17,.105,.060),smoothstep(.55,.85,rh2.y)*.35); rk*=mix(.35,1.18,smoothstep(.10,.60,rh.x));
+          if(uAbove>.5) rk=mix(rk,vec3(.150,.134,.112),.5*(1.-far));
           // Silt settles on every upward-facing step.
           rk=mix(rk,mud*.92,smoothstep(.30,.75,nn.y)*.72);
-          col=mix(mud,rk,rock); if(uAbove>.5) col*=1.5; R=mix(.93,.80,rock)-.06*(rh.x-.5);
+          col=mix(mud,rk,rock); if(uAbove>.5) col*=mix(vec3(1.72,1.62,1.44),vec3(.92,.94,1.0),smoothstep(60.,2600.,d)); // pale shelf sand to darker deep mud R=mix(.93,.80,rock)-.06*(rh.x-.5);
         }
-        diffuseColor.rgb*=col; gN=nn; gR=R; gAO*=occ;
+        if(uAbove>.5) col*=mix(1.,smoothstep(.05,.95,gAO),.55*uDrain); diffuseColor.rgb*=col; gN=nn; gR=R; gAO*=occ;
         if(uContour>.01&&e<0.){ float c=max(iso(e,100.)*.45,iso(e,500.)); if(uAbove<.5) c=max(c,iso(e,10.)*.4*(1.-smoothstep(60.,220.,dist))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.72,.72),c*.62*uContour); }
       }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize((viewMatrix*vec4(gN,0.)).xyz);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if(uCaus>.01&&uAbove<.5) totalEmissiveRadiance+=diffuseColor.rgb*caus(vP.xz)*uCaus*vec3(.5,1.,.92)*max(gN.y,0.)*exp(vWp.y/uVE/45.)*2.2;`)
+        if(uCaus>.01&&uAbove<.5) totalEmissiveRadiance+=diffuseColor.rgb*caus(vP.xz)*uCaus*vec3(.5,1.,.92)*max(gN.y,0.)*exp((vWp.y-uSea)/uVE/45.)*2.2;`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n if(uAbove>.5){ reflectedLight.directDiffuse*=gSun; reflectedLight.directSpecular=vec3(0.); /* dry ground has no gloss */ }')
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         irradiance*=gAO*(uAbove>.5?1.:exp(clamp((vWp.y-uCamY)/(uDownH*uVE),-3.,2.2)));`);
+    // The surroundings dissolve into haze well before their edge.
+    if (kind === 'region') s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>
+      if(uAbove>.5){ gl_FragColor.rgb=mix(hazeCol(normalize((vec4(vFogV,0.)*viewMatrix).xyz)),gl_FragColor.rgb,mapped(vWp.xz,uFar)); }`);
     if (kind === 'prop') s.fragmentShader = s.fragmentShader.replace('uniform sampler2D tRock', 'uniform vec3 uSite; uniform sampler2D tRock');
   };
   m.customProgramCacheKey = () => 'ground-' + kind + (opts.low ? '-low' : '');
   return m;
 }
 
-/** Packed normal (RGB) and broad ambient occlusion (A) from the full merged grid. */
-function reliefTexture(dem: Dem) {
-  const { rw: w, rh: h, relief: z } = dem, px = new Uint8Array(w * h * 4), dx = (dem.x1 - dem.x0) / (w - 1), dz = (dem.z1 - dem.z0) / (h - 1);
+/** Packed normal (RGB) and broad ambient occlusion (A) from an elevation grid. */
+function reliefTexture(g: Raster) {
+  const { w, h, z } = g, px = new Uint8Array(w * h * 4), dx = (g.x1 - g.x0) / (w - 1), dz = (g.z1 - g.z0) / (h - 1);
   const blur = (src: Float32Array, r: number) => {
     const a = new Float32Array(w * h), b = new Float32Array(w * h), k = 1 / (2 * r + 1);
     for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let x = -r; x <= r; x++) s += src[o + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { a[o + x] = s * k; s += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
     for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += a[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { b[y * w + x] = s * k; s += a[Math.min(h - 1, y + r + 1) * w + x] - a[Math.max(0, y - r) * w + x]; } }
     return b;
   };
-  const q = w / 2048, b1 = blur(z, Math.max(2, Math.round(6 * q))), b2 = blur(z, Math.max(6, Math.round(32 * q)));
+  const q = 40.5 / dx, b1 = blur(z, Math.max(2, Math.round(6 * q))), b2 = blur(z, Math.max(4, Math.round(32 * q)));
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const c0 = Math.max(0, c - 1), c1 = Math.min(w - 1, c + 1), r0 = Math.max(0, r - 1), r1 = Math.min(h - 1, r + 1), j = r * w + c, i = j * 4;
     let nx = -(z[r * w + c1] - z[r * w + c0]) / ((c1 - c0) * dx), nz = -(z[r1 * w + c] - z[r0 * w + c]) / ((r1 - r0) * dz); const l = 1 / Math.hypot(nx, 1, nz); nx *= l; nz *= l;
@@ -140,6 +151,46 @@ function reliefTexture(dem: Dem) {
     px[i + 3] = 255 * Math.min(1, Math.max(0.16, 0.86 + (z[j] - b1[j]) / 260 + (z[j] - b2[j]) / 1500));
   }
   const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+
+/**
+ * Terrain shadows for the fixed sun in air. Sweeping away from the sun, each cell keeps the height (true metres)
+ * of the shadow cast over it by everything up-sun. The sun azimuth is within 45 degrees of west, so columns are swept west to east.
+ */
+function shadowGrid(g: Raster, ve: number, seed?: (z: number) => number): Float32Array {
+  const { w, h, z } = g, dx = (g.x1 - g.x0) / (w - 1), dz = (g.z1 - g.z0) / (h - 1), H = new Float32Array(w * h), flat = Math.hypot(SUN_AIR.x, SUN_AIR.z);
+  const dr = ((SUN_AIR.z / -SUN_AIR.x) * dx) / dz, drop = ((dx * flat) / -SUN_AIR.x) * (SUN_AIR.y / flat) / ve;
+  for (let r = 0; r < h; r++) H[r * w] = seed ? seed(g.z0 + r * dz) : -9000;
+  for (let c = 1; c < w; c++) for (let r = 0; r < h; r++) {
+    const p = Math.min(h - 1.001, Math.max(0, r + dr)), i = p | 0, f = p - i, a = i * w + c - 1, b = a + w;
+    H[r * w + c] = Math.max(z[a], H[a]) * (1 - f) + Math.max(z[b], H[b]) * f - drop;
+  }
+  return H;
+}
+function shadowTexture(H: Float32Array, w: number, h: number) {
+  const px = new Uint16Array(H.length); for (let i = 0; i < px.length; i++) px[i] = THREE.DataUtils.toHalfFloat(H[i]);
+  const t = new THREE.DataTexture(px, w, h, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
+/** The 0 m contour of a grid as polylines (marching squares). Short loops such as ponds are dropped. */
+function shoreline(g: Raster, minKm: number, keep: (x: number, z: number) => boolean): THREE.Vector2[][] {
+  const { w, h, z } = g, dx = (g.x1 - g.x0) / (w - 1), dz = (g.z1 - g.z0) / (h - 1), next = new Map<number, number[]>(), at = (k: number) => { // edge id: 2 * cell + (0 = eastward edge, 1 = southward edge)
+    const i = k >> 1, j = k & 1 ? i + w : i + 1, t = z[i] / (z[i] - z[j]), c = i % w, r = (i / w) | 0; return k & 1 ? new THREE.Vector2(g.x0 + c * dx, g.z0 + (r + t) * dz) : new THREE.Vector2(g.x0 + (c + t) * dx, g.z0 + r * dz); };
+  const join = (a: number, b: number) => { for (const [p, q] of [[a, b], [b, a]]) { const l = next.get(p); if (l) l.push(q); else next.set(p, [q]); } };
+  for (let r = 0; r < h - 1; r++) for (let c = 0; c < w - 1; c++) {
+    const i = r * w + c, a = z[i] > 0, b = z[i + 1] > 0, d = z[i + w] > 0, e = z[i + w + 1] > 0; if (a === b && b === d && d === e) continue; if (!keep(g.x0 + c * dx, g.z0 + r * dz)) continue;
+    const s: number[] = []; if (a !== b) s.push(2 * i); if (b !== e) s.push(2 * (i + 1) + 1); if (d !== e) s.push(2 * (i + w)); if (a !== d) s.push(2 * i + 1); for (let k = 0; k + 1 < s.length; k += 2) join(s[k], s[k + 1]);
+  }
+  const done = new Set<number>(), out: THREE.Vector2[][] = [];
+  const walk = (k: number) => { const l: number[] = []; for (let n: number | undefined = k; n !== undefined && !done.has(n); n = next.get(n)!.find((q) => !done.has(q))) { done.add(n); l.push(n); } return l; };
+  for (const k of next.keys()) if (!done.has(k)) { const f = walk(k), b = next.get(k)!.find((q) => !done.has(q)), l = (b === undefined ? f : [...walk(b).reverse(), ...f]).map(at); let len = 0; for (let i = 1; i < l.length; i++) len += l[i].distanceTo(l[i - 1]); if (len > minKm * 1000) out.push(l); }
+  return out;
+}
+
+/** Mesh coordinates along one axis: even inside the detailed box, then steadily wider out to the far edge. */
+function meshAxis(n: number, a: number, b: number, lo: number, hi: number, side: number) {
+  const st = (b - a) / (n - 1), grow = (len: number) => { let p = 1.0001, q = 1.5; for (let i = 0; i < 50; i++) { const g = (p + q) / 2; if ((st * g * (g ** side - 1)) / (g - 1) < len) p = g; else q = g; } const o: number[] = []; let s = 0, d = st; for (let i = 0; i < side; i++) { d *= p; s += d; o.push(Math.min(len, s)); } return o; };
+  return [...grow(a - lo).reverse().map((d) => a - d), ...Array.from({ length: n }, (_, i) => a + st * i), ...grow(hi - b).map((d) => b + d)];
 }
 
 function indexGrid(n: number, m: number) {
@@ -204,19 +255,37 @@ export class Patch {
 
 export class Terrain {
   readonly group = new THREE.Group(); readonly axis: THREE.Line;
+  /** The 0 m line along the coast, shown while the water is away. */
+  readonly shore = new THREE.Group(); private shoreMat: LineMaterial; private shade = new Map<number, [THREE.Texture, THREE.Texture]>();
   private tiles = new Map<number, THREE.Mesh>(); readonly patches = new Map<number, Patch>();
   private morph = { value: 0 }; private rect = { value: new THREE.Vector4(0, 0, -1, -1) }; private hole = { value: new THREE.Vector4(0, 0, -1, -1) };
   readonly shared: Record<string, THREE.IUniform>; private tileMat: THREE.Material; private patchMat: THREE.Material;
   active = -1; private patch: Patch | null = null;
   constructor(private dem: Dem, readonly maps: SurfaceMaps) {
-    this.shared = { tRelief: { value: reliefTexture(dem) }, uBox: { value: new THREE.Vector4(dem.x0, dem.z0, dem.x1, dem.z1) }, uRect: this.rect, uHole: this.hole, uMorph: this.morph };
+    this.shared = { tRelief: { value: reliefTexture(dem.near) }, tFar: { value: reliefTexture(dem.far) }, tShade: { value: null }, tShadeFar: { value: null }, uFar: { value: new THREE.Vector4(dem.far.x0, dem.far.z0, dem.far.x1, dem.far.z1) }, uBox: { value: new THREE.Vector4(dem.x0, dem.z0, dem.x1, dem.z1) }, uRect: this.rect, uHole: this.hole, uMorph: this.morph };
     const low = dem.mobile, mk = (k: Kind) => groundMaterial(k, maps, this.shared, { low }); this.tileMat = mk('tile'); this.patchMat = mk('patch');
-    const { w, h } = dem, pos = new Float32Array(w * h * 3);
-    for (let r = 0, i = 0; r < h; r++) for (let c = 0; c < w; c++, i += 3) { pos[i] = dem.x0 + ((dem.x1 - dem.x0) * c) / (w - 1); pos[i + 1] = dem.grid[r * w + c]; pos[i + 2] = dem.z0 + ((dem.z1 - dem.z0) * r) / (h - 1); }
+    // One continuous mesh: the detailed box at full density, then the surroundings at growing spacing. No joins, so no seams.
+    const side = low ? 56 : 120, X = meshAxis(dem.w, dem.x0, dem.x1, dem.far.x0, dem.far.x1, side), Z = meshAxis(dem.h, dem.z0, dem.z1, dem.far.z0, dem.far.z1, side), w = X.length, h = Z.length, pos = new Float32Array(w * h * 3), cl = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+    for (let r = 0, i = 0; r < h; r++) for (let c = 0; c < w; c++, i += 3) {
+      const x = X[c], z = Z[r], ix = cl(x, dem.x0, dem.x1), iz = cl(z, dem.z0, dem.z1), d = Math.hypot(x - ix, z - iz); let y: number;
+      if (d < 0.5) y = dem.grid[(r - side) * dem.w + c - side]; else { y = sample(dem.far, x, z); if (d < 6000) y += (dem.baseElev(ix, iz) - sample(dem.far, ix, iz)) * (1 - smooth(0, 6000, d)); }
+      pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
+    }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(indexGrid(w, h)); g.computeVertexNormals();
     const base = new THREE.Mesh(g, mk('region')); base.frustumCulled = false; this.group.add(base);
     this.axis = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ffb65c', transparent: true, opacity: 0.8, fog: false })); this.axis.frustumCulled = false; this.axis.visible = false; this.group.add(this.axis); this.updateAxis();
+    this.shoreMat = new LineMaterial({ color: '#fdf6e4', linewidth: low ? 1.5 : 1.8, transparent: true, depthWrite: false });
+    const inside = (x: number, z: number) => x > dem.x0 && x < dem.x1 && z > dem.z0 && z < dem.z1;
+    for (const l of [...shoreline(dem.near, 8, () => true), ...shoreline(dem.far, 25, (x, z) => !inside(x, z) && x > dem.x0 - 60000 && x < dem.x1 + 60000 && z > dem.z0 - 45000 && z < dem.z1 + 60000)]) { const m = new Line2(new LineGeometry().setPositions(l.flatMap((p) => [p.x, 18, p.y])), this.shoreMat); m.frustumCulled = false; m.renderOrder = 3; this.shore.add(m); }
+    this.group.add(this.shore); this.setShade();
   }
+  /** Use (and on first use, compute) the sun shadows for the current vertical scale. */
+  setShade() {
+    const { dem } = this; let s = this.shade.get(dem.ve);
+    if (!s) { const F = shadowGrid(dem.far, dem.ve), f = { ...dem.far, z: F }, N = shadowGrid(dem.near, dem.ve, (z) => sample(f, dem.x0, z)); s = [shadowTexture(N, dem.near.w, dem.near.h), shadowTexture(F, dem.far.w, dem.far.h)]; this.shade.set(dem.ve, s); }
+    this.shared.tShade.value = s[0]; this.shared.tShadeFar.value = s[1];
+  }
+  setShore(opacity: number) { this.shore.visible = opacity > 0.01; this.shoreMat.opacity = opacity * 0.9; }
   updateAxis() { const d = this.dem; this.axis.geometry.dispose(); this.axis.geometry = new THREE.BufferGeometry().setFromPoints(d.thalweg.map((p) => new THREE.Vector3(p.x, Math.max(p.elev, d.baseElev(p.x, p.z)) * d.ve + 45, p.z))); }
   private tile(k: number) {
     let m = this.tiles.get(k); if (m) return m;
@@ -233,6 +302,8 @@ export class Terrain {
   makePatch(k: number, cx: number, cz: number, out: [number, number], pad: Pad | null) {
     let p = this.patches.get(k); if (p) return p; p = new Patch(this.dem, k, cx, cz, out, this.patchMat, pad); this.patches.set(k, p); this.group.add(p.mesh); return p;
   }
+  /** Build a tile mesh ahead of its first use. */
+  prebuild(k: number) { if (this.dem.tiles[k]) this.tile(k); }
   /** Show detail for stop tile k (or none). morph eases the tile in; the near patch appears once it is fully in. */
   setTile(k: number, morph: number) {
     if (k >= 0 && !this.dem.tiles[k]) k = -1;
@@ -250,5 +321,5 @@ export class Terrain {
   }
   /** Ground height in world units, including procedural detail where a near patch exists. */
   ground(x: number, z: number, k = this.active) { const p = k >= 0 ? this.patches.get(k) : undefined; return p?.contains(x, z) ? p.heightAt(x, z) : this.dem.groundY(x, z, k); }
-  resetPatches() { this.setTile(-1, 0); this.patches.forEach((p) => p.dispose()); this.patches.clear(); this.updateAxis(); }
+  resetPatches() { this.setTile(-1, 0); this.patches.forEach((p) => p.dispose()); this.patches.clear(); this.updateAxis(); this.setShade(); }
 }

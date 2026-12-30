@@ -12,7 +12,7 @@ import path from 'node:path';
 import { launch, ready, ROOT, serve } from './lib.mjs';
 
 const OUT = process.env.OUT_DIR ?? os.homedir(), TMP = path.join(ROOT, 'frames-tmp'), D = '__MONTEREY_DEBUG__', FPS = 30;
-const T = { open: 4.2, dive: 4.4, hop: 2.2, hold: 2.5, end: 1.4 };
+const T = { open: 5.5, dive: 7.5, hop: 2.2, hold: 2.5, end: 1.4 };
 const only = process.argv[2];
 fs.mkdirSync(TMP, { recursive: true });
 
@@ -21,7 +21,7 @@ const cues = [{ t: T.open, stop: 1 }]; let t = T.open + T.dive + T.hold;
 for (let s = 2; s <= 9; s++) { cues.push({ t, stop: s }); t += T.hop + T.hold; }
 const TOTAL = Math.round((t + T.end) * FPS);
 
-const server = await serve(4320), browser = await launch();
+const server = await serve(), browser = await launch();
 async function open(o, q) {
   const page = await (await browser.newContext(o)).newPage();
   page.on('pageerror', (e) => { throw e; });
@@ -31,9 +31,11 @@ async function open(o, q) {
   await page.evaluate(async ([d, r]) => { const s = window[d]; s.manual(true); await s.preload(); s.setRatio(r); }, [D, o.deviceScaleFactor ?? 1]);
   return page;
 }
-async function still(stop, file, seconds, pan) {
-  const page = await open({ viewport: { width: 1920, height: 1080 } }, `?tour=1&stop=${stop}`);
-  await page.evaluate(([d, n, p]) => { const s = window[d]; if (p) s.setPan(p); for (let i = 0; i < n; i++) s.step(1 / 30); }, [D, Math.round(seconds * 30), pan]);
+const DESK = { viewport: { width: 1920, height: 1080 } }, PHONE = { viewport: { width: 450, height: 800 }, deviceScaleFactor: 2.4, hasTouch: true, isMobile: true };
+async function still(stop, file, seconds, { ve, ctx = DESK } = {}) {
+  const page = await open(ctx, `?tour=1&stop=${stop}`);
+  if (ve) await page.evaluate(() => document.querySelector('#ve-25').click());
+  await page.evaluate(([d, n]) => { const s = window[d]; for (let i = 0; i < n; i++) s.step(1 / 30); }, [D, Math.round(seconds * 30)]);
   await page.screenshot({ path: path.join(OUT, file) }); await page.context().close(); console.log('wrote', file);
 }
 async function video(name, ctx, file, workers) {
@@ -59,8 +61,8 @@ async function video(name, ctx, file, workers) {
 }
 try {
   const jobs = [];
-  if (!only || only === 'stills') jobs.push(still(0, 'monterey-canyon-frame-1.png', 1), still(3, 'monterey-canyon-frame-2.png', 2.2), still(7, 'monterey-canyon-frame-3.png', 2));
-  if (!only || only === 'mobile') jobs.push(video('mobile', { viewport: { width: 450, height: 800 }, deviceScaleFactor: 2.4, hasTouch: true, isMobile: true }, 'monterey-canyon-tour.mp4', 4));
-  if (!only || only === 'desktop') jobs.push(video('desktop', { viewport: { width: 1920, height: 1080 } }, 'monterey-canyon-desktop.mp4', 4));
+  if (!only || only === 'stills') jobs.push(still(0, 'monterey-canyon-frame-1.png', 1), still(0, 'monterey-canyon-frame-2.png', 1, { ve: 2.5 }), still(7, 'monterey-canyon-frame-3.png', 2), still(0, 'monterey-canyon-phone-drained.png', 1, { ctx: PHONE }));
+  if (!only || only === 'mobile') jobs.push(video('mobile', PHONE, 'monterey-canyon-tour.mp4', 4));
+  if (!only || only === 'desktop') jobs.push(video('desktop', DESK, 'monterey-canyon-desktop.mp4', 4));
   await Promise.all(jobs);
 } finally { await browser.close(); server.stop(); }

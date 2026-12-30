@@ -20,21 +20,23 @@ const RAW = path.join(ROOT, 'data-raw');
 const OUT = path.join(ROOT, 'public', 'data');
 const REFRESH = process.argv.includes('--refresh');
 const BBOX = { north: 37.05, west: -122.65, east: -121.72, south: 36.32 };
+/** Surroundings of the detailed area, so the drained view runs on past the coast ranges and the fan. */
+const FAR = { north: 38.05, west: -124.3, east: -120.5, south: 35.4 };
 const M_LAT = 110990; // metres per degree of latitude at ~36.7 N
 const M_LON = 111320 * Math.cos((36.685 * Math.PI) / 180);
 const D = 180 / Math.PI;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 fs.mkdirSync(RAW, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
 
-async function gmrt() {
-  const url = `https://www.gmrt.org/services/GridServer?north=${BBOX.north}&west=${BBOX.west}&east=${BBOX.east}&south=${BBOX.south}&layer=topo&format=esriascii&resolution=max`;
-  const asc = path.join(RAW, 'gmrt-max.asc'), meta = path.join(RAW, 'gmrt-max.meta.json');
+async function gmrt(b, resolution, name) {
+  const url = `https://www.gmrt.org/services/GridServer?north=${b.north}&west=${b.west}&east=${b.east}&south=${b.south}&layer=topo&format=esriascii&resolution=${resolution}`;
+  const asc = path.join(RAW, `${name}.asc`), meta = path.join(RAW, `${name}.meta.json`);
   if (!REFRESH && fs.existsSync(asc) && fs.existsSync(meta)) return { text: fs.readFileSync(asc, 'utf8'), ...JSON.parse(fs.readFileSync(meta, 'utf8')) };
   console.log('GET', url);
-  const r = await fetch(url, { signal: AbortSignal.timeout(180000) }), text = await r.text();
+  const r = await fetch(url, { signal: AbortSignal.timeout(420000) }), text = await r.text();
   if (!r.ok || !/^ncols/i.test(text)) throw new Error(`GMRT HTTP ${r.status}: ${text.slice(0, 160)}`);
   const cd = r.headers.get('content-disposition') ?? '', v = cd.match(/GMRTv(\d+)_(\d+)(?:_(\d+))?_/);
-  const info = { requestedResolution: 'max', filename: cd.match(/filename="?([^";]+)/)?.[1] ?? null, version: v ? [v[1], v[2], v[3]].filter(Boolean).join('.') : 'unknown', downloadDate: new Date().toLocaleDateString('en-CA'), url };
+  const info = { requestedResolution: resolution, filename: cd.match(/filename="?([^";]+)/)?.[1] ?? null, version: v ? [v[1], v[2], v[3]].filter(Boolean).join('.') : 'unknown', downloadDate: new Date().toLocaleDateString('en-CA'), url };
   fs.writeFileSync(asc, text); fs.writeFileSync(meta, JSON.stringify(info, null, 2));
   return { text, ...info };
 }
@@ -195,10 +197,12 @@ function pack(name, z, w, h) {
 
 // ---- 1. sources -----------------------------------------------------------
 const RW = 2048, RH = Math.round((RW * (BBOX.north - BBOX.south)) / (BBOX.east - BBOX.west));
-const [src, reg] = await Promise.all([gmrt(), noaa(RAW, 'regional', BBOX, RW, RH, REFRESH)]);
+const [src, farSrc, reg] = await Promise.all([gmrt(BBOX, 'max', 'gmrt-max'), gmrt(FAR, 'med', 'gmrt-far'), noaa(RAW, 'regional', BBOX, RW, RH, REFRESH)]);
 const g = parse(src.text), gAt = sampler(g), raw = range(g.z);
 const cell = { lon: +(g.cs * M_LON).toFixed(1), lat: +(g.cs * M_LAT).toFixed(1) };
 console.log(`GMRT ${g.nc}x${g.nr}, cell ${cell.lon} x ${cell.lat} m, ${raw.min} .. ${raw.max} m`);
+const fg = parse(farSrc.text), farCell = { lon: +(fg.cs * M_LON).toFixed(0), lat: +(((fg.north - fg.south) / (fg.nr - 1)) * M_LAT).toFixed(0) };
+console.log(`GMRT surroundings ${fg.nc}x${fg.nr}, cell ${farCell.lon} x ${farCell.lat} m`);
 console.log(`NOAA regional ${reg.w}x${reg.h}, ${(reg.px * M_LON).toFixed(1)} x ${(reg.py * M_LAT).toFixed(1)} m, ${((1 - reg.missing) * 100).toFixed(1)}% covered`);
 
 // ---- 2. merged regional grid (NOAA feathered into GMRT over ~1.2 km) ------
@@ -306,12 +310,14 @@ for (const [k, v] of Object.entries(checks)) console.log(v ? 'PASS' : 'FAIL', k)
 if (Object.values(checks).some((v) => !v)) process.exitCode = 1;
 
 // ---- 7. write -------------------------------------------------------------
+const farGrid = (w) => { const h = Math.round((w * fg.nr) / fg.nc); return [resample(fg, w, h), w, h]; };
 const lines = [1024, Math.round((1024 * reg.h) / reg.w)];
 const meta = {
   sources: [
     { id: 'noaa', name: 'NOAA NCEI DEM_all ImageServer (1/9 arc-second CUDEM, 2023)', url: NOAA, license: 'Public domain (U.S. Government work)', nativeResolution: '1/9 arc-second (about 3.4 m)', verticalDatum: 'NAVD 88', downloadDate: reg.date, share: +(1 - reg.missing).toFixed(3),
       note: 'Only the ncei19 rasters are used. DEM_all fills other areas with 15 arc-second ETOPO, which is coarser than GMRT, so those areas use GMRT.' },
     { id: 'gmrt', name: 'Global Multi-Resolution Topography (GMRT) Synthesis, GridServer API', url: src.url, version: src.version, file: src.filename, requestedResolution: 'max', columns: g.nc, rows: g.nr, cellSizeMeters: cell, license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', downloadDate: src.downloadDate,
+      surroundings: { url: farSrc.url, requestedResolution: 'med', columns: fg.nc, rows: fg.nr, cellSizeMeters: farCell, downloadDate: farSrc.downloadDate },
       citation: 'Ryan, W. B. F., et al. (2009), Global Multi-Resolution Topography synthesis, Geochem. Geophys. Geosyst., 10, Q03014', doi: '10.1029/2008GC002332', dataDoi: '10.1594/IEDA.100001', dataDoiUrl: 'https://www.gmrt.org/about/terms_of_use.php' },
   ],
   bounds: { north: grid.north, south: grid.south, east: grid.east, west: grid.west }, minElevation: mr.min, maxElevation: mr.max,
@@ -319,6 +325,7 @@ const meta = {
   layout: 'row-major, row 0 = north, column 0 = west. gzip of split high/low bytes of zigzag left-deltas; elevation = min + step * value',
   regional: { cellMeters: +(reg.px * M_LON).toFixed(1), desktop: pack('regional.bin', resample(grid, 512, 512), 512, 512), mobile: pack('regional-m.bin', resample(grid, 256, 256), 256, 256) },
   relief: { desktop: pack('relief.bin', grid.z, reg.w, reg.h), mobile: pack('relief-m.bin', resample(grid, ...lines), ...lines) },
+  far: { bounds: { north: fg.north, south: fg.south, east: fg.east, west: fg.west }, desktop: pack('far.bin', ...farGrid(1536)), mobile: pack('far-m.bin', ...farGrid(768)) },
   tiles: { widthKm: TILE_KM, list: tiles.map((t) => t.meta) },
   thalweg: { method: 'Least-cost path over height above the local minimum (about 1.2 km radius), sampled every 250 m', maxReverseStepMeters: +rise.toFixed(1), points: tw.map((p) => [+p.lat.toFixed(5), +p.lon.toFixed(5), Math.round(p.elev)]) },
   stops,

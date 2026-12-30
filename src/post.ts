@@ -31,7 +31,7 @@ export class Post {
               c+=vec3(.52,.82,1.)*cone*ph*ds*exp(-uExt*(s0+r)*.8)/(.5+r*r); } }
           c*=uLampI*uVolK*.024; }
         if(uRay>.01){ vec3 w=normalize(mat3(uCW)*v), o=uCW[3].xyz; float M=min(D,170.); vec2 sl=uSun.xz/(uSun.y+.55); vec3 g=vec3(0.);
-          for(int i=0;i<STEPS;i++){ float s0=M*pow((float(i)+j)/float(STEPS),1.4), ds=M*1.4*pow((float(i)+.5)/float(STEPS),.4)/float(STEPS); vec3 q=o+w*s0; if(q.y>0.) break; vec2 u=q.xz-sl*q.y;
+          for(int i=0;i<STEPS;i++){ float s0=M*pow((float(i)+j)/float(STEPS),1.4), ds=M*1.4*pow((float(i)+.5)/float(STEPS),.4)/float(STEPS); vec3 q=o+w*s0; q.y-=uSea; if(q.y>0.) break; vec2 u=q.xz-sl*q.y;
             float n=noise(u*.055+vec2(uTime*.10,0.))*noise(u*.13-vec2(0.,uTime*.13)+9.); g+=vec3(.30,.95,.92)*smoothstep(.22,.62,n)*exp(q.y/90.)*exp(-s0*.011)*ds; }
           float sc=pow(max(dot(w,normalize(vec3(uSun.x*.6,1.,uSun.z*.6))),0.),2.); c+=g*uRay*.0105*(.35+1.5*sc); }
         gl_FragColor=vec4(c,1.); }` });
@@ -59,6 +59,8 @@ export class Post {
   private blur(src: THREE.Texture, a: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget, k: number) {
     const u = this.mBlur.uniforms; u.t.value = src; u.d.value.set(k / a.width, 0); this.pass(this.mBlur, b); u.t.value = b.texture; u.d.value.set(0, k / a.height); this.pass(this.mBlur, a);
   }
+  /** Compile an object's shaders for this pipeline without blocking, so its first frame does not stall. */
+  precompile(o: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) { const r = this.r, t = r.getRenderTarget(); r.setRenderTarget(this.hdr); const p = r.compileAsync(o, camera, scene); r.setRenderTarget(t); return p; }
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, hasGlow: boolean, seed: number) {
     const r = this.r; r.setRenderTarget(this.hdr); r.render(scene, camera);
     this.mVol.uniforms.uPI.value.copy(camera.projectionMatrixInverse); this.mVol.uniforms.uCW.value.copy(camera.matrixWorld); this.mVol.uniforms.uSeed.value = seed; this.pass(this.mVol, this.vol);

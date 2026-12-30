@@ -20,10 +20,13 @@ const animal = (slug: string, name: string): Source => ({ label: `MBARI: ${name}
 
 export const ILLUSTRATION_NOTE = 'Stylized 3D illustration \u2022 Representative habitat & depth';
 
+/** Title and subtitle for stop 0 while the water is switched on. */
+export const WET_OPENING = { title: 'Above Monterey Bay', zone: 'Surface / Coastline' };
+
 export const STOPS: Stop[] = [
   {
-    title: 'Above Monterey Bay', depth: -4300, zone: 'Surface / Coastline',
-    text: 'This slice through the bay shows what the surface hides. Monterey Canyon is one of the deepest submarine canyons on the U.S. West Coast. Its walls rise as much as 1,700 m, about the average depth of the Grand Canyon, and the deepest seafloor on this map lies 3,283 m down.',
+    title: 'Monterey Canyon, Drained', depth: 0, zone: 'Above Monterey Bay, water removed',
+    text: 'The canyon starts at the beach by Moss Landing and winds down to a deep fan more than 3,000 m below sea level. It is one of the deepest submarine canyons on the U.S. West Coast. Its walls rise as much as 1,700 m, about the average depth of the Grand Canyon.',
     creatures: [], sources: [canyonPage, { label: 'National Park Service: Grand Canyon statistics', url: 'https://www.nps.gov/grca/learn/management/statistics.htm' }],
     view: { az: 0, dist: 0, pitch: 0, drop: 0 }, place: [],
   },
@@ -189,5 +192,5 @@ export const STOPS: Stop[] = [
 ];
 
 export const allSources = (s: Stop): Source[] => [...s.creatures.map((c) => c.source), ...s.sources];
-export const depthText = (s: Stop) => (s.depth < 0 ? `~${(-s.depth).toLocaleString('en-US')} m above the bay` : `~${s.depth.toLocaleString('en-US')} m depth`);
+export const depthText = (s: Stop) => (s.depth === 0 ? 'Shore to 3,283 m deep' : `~${s.depth.toLocaleString('en-US')} m depth`);
 export const zoneOf = (depth: number) => (depth < 0 ? 'Above Bay' : depth < 200 ? 'Sunlit' : depth < 1000 ? 'Twilight' : 'Midnight');

@@ -1,21 +1,22 @@
-import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Serve dist/ with vite preview; resolves once it answers. */
-export async function serve(port) {
-  const bin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
-  const child = spawn(process.execPath, [bin, 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
-  const url = `http://127.0.0.1:${port}/`;
-  for (let i = 0; i < 80; i++) {
-    if (child.exitCode !== null) throw new Error(`vite preview exited (is port ${port} in use? has "npm run build" been run?)`);
-    try { if ((await fetch(url)).ok) return { url, stop: () => child.kill() }; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  child.kill(); throw new Error('vite preview did not start');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2' };
+/** Serve dist/ from this process on any free port. (Vite allows one preview server per project, which would block parallel runs.) */
+export async function serve() {
+  const dist = path.join(ROOT, 'dist'); if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('dist/ is missing. Run "npm run build" first.');
+  const server = http.createServer((q, r) => {
+    const name = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = path.join(dist, name === '/' ? 'index.html' : name);
+    if (!f.startsWith(dist + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404).end(); return; }
+    r.writeHead(200, { 'content-type': TYPES[path.extname(f)] ?? 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
+  });
+  await new Promise((ok, no) => server.once('error', no).listen(0, '127.0.0.1', ok));
+  return { url: `http://127.0.0.1:${server.address().port}/`, stop: () => { server.closeAllConnections(); server.close(); } };
 }
 
 /** Hardware GPU first. Set SOFTWARE_GL=1 on machines without one. */

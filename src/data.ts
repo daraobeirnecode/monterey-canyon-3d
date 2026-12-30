@@ -7,7 +7,8 @@ export interface StopSite {
 interface Packed { file: string; width: number; height: number; min: number; step: number; max: number }
 export interface SourceMeta {
   id: string; name: string; url: string; license: string; licenseUrl?: string; downloadDate: string; note?: string;
-  version?: string; columns?: number; rows?: number; cellSizeMeters?: { lon: number; lat: number }; citation?: string; doi?: string; dataDoi?: string; dataDoiUrl?: string;
+  version?: string; columns?: number; rows?: number; cellSizeMeters?: { lon: number; lat: number }; citation?: string;
+  surroundings?: { url: string; columns: number; rows: number; cellSizeMeters: { lon: number; lat: number }; downloadDate: string }; doi?: string; dataDoi?: string; dataDoiUrl?: string;
   nativeResolution?: string; verticalDatum?: string; share?: number;
 }
 export interface DemMeta {
@@ -17,10 +18,19 @@ export interface DemMeta {
   projection: { lat0: number; lon0: number; metersPerDegreeLat: number; metersPerDegreeLon: number };
   regional: { cellMeters: number; desktop: Packed; mobile: Packed };
   relief: { desktop: Packed; mobile: Packed };
+  /** Coarser GMRT surroundings, about 340 x 290 km. */
+  far: { bounds: { north: number; south: number; east: number; west: number }; desktop: Packed; mobile: Packed };
   tiles: { widthKm: number; list: { stop: number; noaaShare: number; noaaCellMeters: number; desktop: Packed; mobile: Packed }[] };
   thalweg: { points: [number, number, number][] };
   stops: StopSite[];
 }
+/** A plain elevation raster: row 0 = north, column 0 = west, spanning x0..x1 and z0..z1. */
+export interface Raster { z: Float32Array; w: number; h: number; x0: number; x1: number; z0: number; z1: number }
+export const sample = (g: Raster, x: number, z: number) => {
+  const u = Math.min(g.w - 1.001, Math.max(0, ((x - g.x0) / (g.x1 - g.x0)) * (g.w - 1))), v = Math.min(g.h - 1.001, Math.max(0, ((z - g.z0) / (g.z1 - g.z0)) * (g.h - 1)));
+  const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * g.w + c, a = g.z;
+  return (a[i] * (1 - fx) + a[i + 1] * fx) * (1 - fy) + (a[i + g.w] * (1 - fx) + a[i + g.w + 1] * fx) * fy;
+};
 export interface Tile { z: Float32Array; n: number; cx: number; cz: number; half: number }
 
 const base = import.meta.env.BASE_URL + 'data/';
@@ -51,17 +61,21 @@ export class Dem {
   readonly tiles: (Tile | undefined)[] = [];
   private pending = new Map<number, Promise<Tile>>();
   readonly w: number; readonly h: number;
-  constructor(readonly meta: DemMeta, readonly grid: Float32Array, readonly relief: Float32Array, readonly rw: number, readonly rh: number, readonly mobile: boolean) {
+  /** The full merged grid (about 40 x 50 m) and the coarser surroundings. */
+  readonly near: Raster; readonly far: Raster;
+  constructor(readonly meta: DemMeta, readonly grid: Float32Array, readonly relief: Float32Array, readonly rw: number, readonly rh: number, far: Float32Array, readonly mobile: boolean) {
     const m = mobile ? meta.regional.mobile : meta.regional.desktop; this.w = m.width; this.h = m.height;
     const b = meta.bounds;
     [this.x0, this.z0] = this.toXZ(b.north, b.west);
     [this.x1, this.z1] = this.toXZ(b.south, b.east);
+    this.near = { z: relief, w: rw, h: rh, x0: this.x0, x1: this.x1, z0: this.z0, z1: this.z1 };
+    const q = meta.far.bounds, p = meta.far[mobile ? 'mobile' : 'desktop'], [fx0, fz0] = this.toXZ(q.north, q.west), [fx1, fz1] = this.toXZ(q.south, q.east); this.far = { z: far, w: p.width, h: p.height, x0: fx0, x1: fx1, z0: fz0, z1: fz1 };
     this.thalweg = meta.thalweg.points.map(([la, lo, elev], i) => { const [x, z] = this.toXZ(la, lo); return { x, z, elev, km: i * 0.25 }; });
   }
   static async load(mobile: boolean): Promise<Dem> {
     const meta = (await (await get('monterey-dem.json')).json()) as DemMeta, k = mobile ? 'mobile' : 'desktop';
-    const [g, r] = await Promise.all([unpack(meta.regional[k]), unpack(meta.relief[k])]);
-    return new Dem(meta, g, r, meta.relief[k].width, meta.relief[k].height, mobile);
+    const [g, r, f] = await Promise.all([unpack(meta.regional[k]), unpack(meta.relief[k]), unpack(meta.far[k])]);
+    return new Dem(meta, g, r, meta.relief[k].width, meta.relief[k].height, f, mobile);
   }
   loadTile(k: number): Promise<Tile> {
     let p = this.pending.get(k);
@@ -83,12 +97,6 @@ export class Dem {
     const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * this.w + c;
     const a = this.grid[i], b = this.grid[i + 1], d = this.grid[i + this.w], e = this.grid[i + this.w + 1];
     return fx + fy <= 1 ? a + (b - a) * fx + (d - a) * fy : e + (d - e) * (1 - fx) + (b - e) * (1 - fy);
-  }
-  /** Elevation from the full merged grid (about 40 x 50 m). */
-  reliefElev(x: number, z: number): number {
-    const u = Math.min(this.rw - 1.001, Math.max(0, ((x - this.x0) / (this.x1 - this.x0)) * (this.rw - 1))), v = Math.min(this.rh - 1.001, Math.max(0, ((z - this.z0) / (this.z1 - this.z0)) * (this.rh - 1)));
-    const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * this.rw + c, g = this.relief;
-    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + this.rw] * (1 - fx) + g[i + this.rw + 1] * fx) * fy;
   }
   /** 1 inside a tile, easing to 0 at its rim so it meets the regional mesh without a seam. */
   tileBlend(t: Tile, x: number, z: number): number {

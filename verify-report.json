@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-30T06:55:51.699Z",
+  "date": "2026-12-30T07:38:31.269Z",
   "passed": true,
   "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
   "checks": [
@@ -20,184 +20,19 @@
       "ok": true
     },
     {
-      "name": "phone: opens above the bay",
-      "ok": true,
-      "detail": -4300
-    },
-    {
-      "name": "desktop: opens above the bay",
-      "ok": true,
-      "detail": -4300
-    },
-    {
-      "name": "desktop: 1x is the pressed default",
-      "ok": true
-    },
-    {
-      "name": "desktop reduced motion: instant cut, no autoplay",
-      "ok": true,
-      "detail": {
-        "depth": 82
-      }
-    },
-    {
-      "name": "desktop: 2.5x steepens the wall, keeps true depth and the creature",
-      "ok": true,
-      "detail": {
-        "before": 23.788089656763894,
-        "after": 49.49365558006307,
-        "depth": 580.0336583462116
-      }
-    },
-    {
-      "name": "desktop: contours toggle on and off",
-      "ok": true
-    },
-    {
-      "name": "desktop: returns to true scale",
-      "ok": true,
-      "detail": {
-        "before": 23.788089656763894,
-        "after": 24.136476563990854
-      }
-    },
-    {
-      "name": "desktop reduced motion: camera holds still",
-      "ok": true
-    },
-    {
-      "name": "phone: every visible button is at least 44 px tall",
-      "ok": true,
-      "detail": []
-    },
-    {
-      "name": "phone: inset shows the map",
-      "ok": true
-    },
-    {
-      "name": "phone: inset shows the profile",
-      "ok": true
-    },
-    {
-      "name": "phone: descent crosses the surface smoothly",
-      "ok": true,
-      "detail": {
-        "from": -4300,
-        "to": 82,
-        "frames": 545,
-        "largestStepMeters": 84.4
-      }
-    },
-    {
-      "name": "phone: URL updates without reload",
-      "ok": true,
-      "detail": "http://127.0.0.1:4319/?tour=1&stop=1"
-    },
-    {
-      "name": "desktop: descent crosses the surface smoothly",
-      "ok": true,
-      "detail": {
-        "from": -4300,
-        "to": 82,
-        "frames": 543,
-        "largestStepMeters": 84.4
-      }
-    },
-    {
-      "name": "desktop: URL updates without reload",
-      "ok": true,
-      "detail": "http://127.0.0.1:4319/?tour=1&stop=1"
-    },
-    {
-      "name": "desktop: arrow key advances",
-      "ok": true
-    },
-    {
-      "name": "desktop: profile marker follows the camera",
-      "ok": true
-    },
-    {
-      "name": "desktop: inset switches to the plan map",
-      "ok": true
-    },
-    {
-      "name": "desktop: detail tier",
-      "ok": true,
-      "detail": {
-        "regional": 512,
-        "tile": 512,
-        "shadow": 1536,
-        "shadowLights": 2,
-        "snow": 11000,
-        "pixelRatio": 1
-      }
-    },
-    {
-      "name": "phone: 1x is the pressed default",
-      "ok": true
-    },
-    {
-      "name": "phone: auto-tour plays and pauses",
-      "ok": true
-    },
-    {
-      "name": "phone: About panel",
-      "ok": true
-    },
-    {
-      "name": "phone reduced motion: instant cut, no autoplay",
-      "ok": true,
-      "detail": {
-        "depth": 82
-      }
-    },
-    {
-      "name": "phone: 2.5x steepens the wall, keeps true depth and the creature",
-      "ok": true,
-      "detail": {
-        "before": 21.603398572767052,
-        "after": 45.6633524637865,
-        "depth": 580.0375826773798
-      }
-    },
-    {
-      "name": "phone: Free Explore orbits and hides the card",
-      "ok": true,
-      "detail": {
-        "before": 189.61457381236676,
-        "after": 178.64440433932558
-      }
-    },
-    {
-      "name": "phone: contours toggle on and off",
-      "ok": true
-    },
-    {
-      "name": "phone: returns to true scale",
-      "ok": true,
-      "detail": {
-        "before": 21.603398572767052,
-        "after": 21.739474851494425
-      }
-    },
-    {
-      "name": "phone reduced motion: camera holds still",
-      "ok": true
-    },
-    {
       "name": "desktop stop 0: title, depth and zone",
       "ok": true,
       "detail": {
-        "title": "Above Monterey Bay",
-        "zone": "Surface / Coastline",
-        "depth": "~4,300 m above the bay",
-        "note": "Real NOAA + GMRT seafloor • 1× true vertical scale • Water shown clear",
+        "title": "Monterey Canyon, Drained",
+        "zone": "Above Monterey Bay, water removed",
+        "depth": "Shore to 3,283 m deep",
+        "note": "Real NOAA + GMRT seafloor • 1× true vertical scale • Water visually removed to reveal the seafloor",
         "gauge": "Above Bay",
         "card": {
           "x": 22,
-          "y": 215.125,
+          "y": 237.84375,
           "w": 376,
-          "h": 364.875
+          "h": 342.15625
         },
         "bar": {
           "x": 22,
@@ -206,43 +41,157 @@
           "h": 90
         },
         "panel": {
-          "x": 1120.640625,
+          "x": 1105.234375,
           "y": 84,
-          "w": 137.359375,
-          "h": 356.484375
+          "w": 152.765625,
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
       }
     },
     {
-      "name": "desktop stop 0: camera within 65 m of the stated depth",
+      "name": "desktop stop 0: water removed by default",
       "ok": true,
-      "detail": -4300
+      "detail": {
+        "drain": 1,
+        "waterOn": false
+      }
+    },
+    {
+      "name": "desktop stop 0: camera high above the bay",
+      "ok": true,
+      "detail": -18500
     },
     {
       "name": "desktop stop 0: camera above the seafloor",
       "ok": true,
-      "detail": 5989.19
+      "detail": 21606.05
     },
     {
       "name": "desktop stop 0: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 791.0000000000001,
-        "y": 360
+        "x": 791.0000000000002,
+        "y": 360.00000000000017
       }
+    },
+    {
+      "name": "desktop stop 0 at 1x: Santa Cruz, Moss Landing and Monterey on screen and labeled",
+      "ok": true,
+      "detail": {
+        "coast": [
+          [
+            486,
+            203
+          ],
+          [
+            807,
+            175
+          ],
+          [
+            1031,
+            229
+          ]
+        ],
+        "labels": [
+          "Santa Cruz",
+          "Moss Landing",
+          "Monterey",
+          "Soquel Canyon",
+          "Monterey Canyon",
+          "Deep fan"
+        ]
+      }
+    },
+    {
+      "name": "desktop stop 0 at 1x: canyon axis visible from the head to the deep fan",
+      "ok": true,
+      "detail": "10/12"
+    },
+    {
+      "name": "desktop stop 0 at 1x: depth scale clear of panels and of the canyon axis",
+      "ok": true,
+      "detail": {
+        "bar": {
+          "x": 942.9437255859375,
+          "y": 375.29998779296875,
+          "w": 207.9342041015625,
+          "h": 79.20001220703125
+        },
+        "pole": {
+          "x": 1055.8944887791165,
+          "y": 383.87620081979395,
+          "w": 16.66513247413377,
+          "h": 63.214721319218256
+        }
+      }
+    },
+    {
+      "name": "desktop stop 0 at 2.5x: Santa Cruz, Moss Landing and Monterey on screen and labeled",
+      "ok": true,
+      "detail": {
+        "coast": [
+          [
+            488,
+            197
+          ],
+          [
+            807,
+            167
+          ],
+          [
+            1030,
+            226
+          ]
+        ],
+        "labels": [
+          "Santa Cruz",
+          "Moss Landing",
+          "Monterey",
+          "Soquel Canyon",
+          "Monterey Canyon"
+        ]
+      }
+    },
+    {
+      "name": "desktop stop 0 at 2.5x: canyon axis visible from the head to the deep fan",
+      "ok": true,
+      "detail": "9/12"
+    },
+    {
+      "name": "desktop stop 0 at 2.5x: depth scale clear of panels and of the canyon axis",
+      "ok": true,
+      "detail": {
+        "bar": {
+          "x": 937.7437744140625,
+          "y": 386.3999938964844,
+          "w": 207.9342041015625,
+          "h": 162.50003051757812
+        },
+        "pole": {
+          "x": 1040.720317318499,
+          "y": 394.9784535370435,
+          "w": 26.665286458990295,
+          "h": 146.47053986446224
+        }
+      }
+    },
+    {
+      "name": "desktop stop 0: note says the water is removed",
+      "ok": true,
+      "detail": "Real NOAA + GMRT seafloor • 1× true vertical scale • Water visually removed to reveal the seafloor"
     },
     {
       "name": "desktop stop 0: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 135.3,
-        "sd": 48.8
+        "mean": 155.2,
+        "sd": 26.1
       }
     },
     {
@@ -267,21 +216,52 @@
       "detail": [
         {
           "text": "Santa Cruz",
-          "x": 752.6984252929688,
-          "y": 112.08125305175781,
-          "w": 68.203125,
+          "x": 452.2984313964844,
+          "y": 159.9812469482422,
+          "w": 68.20315551757812,
           "h": 42.71875
+        },
+        {
+          "text": "Moss Landing",
+          "x": 763.6312255859375,
+          "y": 132.68124389648438,
+          "w": 85.9375,
+          "h": 42.71875
+        },
+        {
+          "text": "Monterey",
+          "x": 1002.203125,
+          "y": 185.68124389648438,
+          "w": 58.59375,
+          "h": 42.71875
+        },
+        {
+          "text": "Soquel Canyon",
+          "x": 591.9812622070312,
+          "y": 180.5,
+          "w": 129.4375,
+          "h": 21
+        },
+        {
+          "text": "Monterey Canyon",
+          "x": 721.2281494140625,
+          "y": 342.70001220703125,
+          "w": 155.34375,
+          "h": 21
+        },
+        {
+          "text": "Deep fan",
+          "x": 633.2265625,
+          "y": 598.2999877929688,
+          "w": 78.546875,
+          "h": 21
         }
       ]
     },
     {
       "name": "desktop stop 0: vertical scale bar and Grand Canyon marker",
       "ok": true,
-      "detail": "Santa CruzMoss LandingMontereySea level 0 m800 m1,600 m2,400 m3,200 mGrand Canyonaverage depth~1,600 m (1 mile)Canyon floor here 2,120 m"
-    },
-    {
-      "name": "desktop: Back returns",
-      "ok": true
+      "detail": "Santa CruzMoss LandingMontereySoquel CanyonCarmel CanyonMonterey CanyonDeep fanSea level 0 m800 m1,600 m2,400 m3,200 mGrand Canyonaverage depth~1,600 m (1 mile)Floor here 1,750 m"
     },
     {
       "name": "desktop stop 1: title, depth and zone",
@@ -308,14 +288,22 @@
           "x": 1172.4375,
           "y": 84,
           "w": 85.5625,
-          "h": 356.484375
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
+      }
+    },
+    {
+      "name": "desktop stop 1: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
@@ -326,22 +314,22 @@
     {
       "name": "desktop stop 1: camera above the seafloor",
       "ok": true,
-      "detail": 13.54
+      "detail": 13.53
     },
     {
       "name": "desktop stop 1: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 791.2220473792194,
-        "y": 540.7855387350284
+        "x": 791.0443473313154,
+        "y": 540.3789880360094
       }
     },
     {
       "name": "desktop stop 1: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 126.2,
-        "sd": 18.7
+        "mean": 126.1,
+        "sd": 18.5
       }
     },
     {
@@ -374,153 +362,6 @@
       "detail": []
     },
     {
-      "name": "desktop stop 2: title, depth and zone",
-      "ok": true,
-      "detail": {
-        "title": "Upper Canyon & Mucus Palaces",
-        "zone": "Upper Twilight / Mesopelagic Zone",
-        "depth": "~280 m depth",
-        "note": "Stylized 3D illustration • Representative habitat & depth",
-        "gauge": "Twilight",
-        "card": {
-          "x": 22,
-          "y": 110.765625,
-          "w": 376,
-          "h": 469.234375
-        },
-        "bar": {
-          "x": 22,
-          "y": 608,
-          "w": 376,
-          "h": 90
-        },
-        "panel": {
-          "x": 1157.03125,
-          "y": 84,
-          "w": 100.96875,
-          "h": 356.484375
-        },
-        "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
-        }
-      }
-    },
-    {
-      "name": "desktop stop 2: camera within 65 m of the stated depth",
-      "ok": true,
-      "detail": 280
-    },
-    {
-      "name": "desktop stop 2: camera above the seafloor",
-      "ok": true,
-      "detail": 10.1
-    },
-    {
-      "name": "desktop stop 2: focal point clear of all panels",
-      "ok": true,
-      "detail": {
-        "x": 790.592091262818,
-        "y": 465.36786705606187
-      }
-    },
-    {
-      "name": "desktop stop 2: creatures clear of the card",
-      "ok": true,
-      "detail": [
-        {
-          "id": "larvacean",
-          "gap": 393,
-          "r": 194
-        }
-      ]
-    },
-    {
-      "name": "desktop stop 2: creatures on screen and not hidden by terrain",
-      "ok": true,
-      "detail": [
-        [
-          "larvacean",
-          true
-        ]
-      ]
-    },
-    {
-      "name": "desktop stop 2: illustration note",
-      "ok": true,
-      "detail": "Stylized 3D illustration • Representative habitat & depth"
-    },
-    {
-      "name": "desktop stop 2: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 44.2,
-        "sd": 32.4
-      }
-    },
-    {
-      "name": "desktop stop 2: source links shown",
-      "ok": true,
-      "detail": [
-        "https://www.mbari.org/news/taking-a-closer-look-leads-to-rediscovery-of-a-prevalent-deep-sea-animal/"
-      ]
-    },
-    {
-      "name": "desktop stop 2: starts at true scale with contours off",
-      "ok": true
-    },
-    {
-      "name": "desktop stop 2: profile inset visible",
-      "ok": true
-    },
-    {
-      "name": "desktop stop 2: camera looks up at a wall skyline",
-      "ok": true,
-      "detail": {
-        "pitch": 15.7,
-        "skyline": 34.3
-      }
-    },
-    {
-      "name": "desktop stop 2: labels clear of panels and each other",
-      "ok": true,
-      "detail": [
-        {
-          "text": "Giant larvacean",
-          "x": 737.4202880859375,
-          "y": 245.10626220703125,
-          "w": 106.359375,
-          "h": 32.59375
-        }
-      ]
-    },
-    {
-      "name": "phone: drained view renders",
-      "ok": true,
-      "detail": {
-        "mean": 148.4,
-        "sd": 60.3
-      }
-    },
-    {
-      "name": "desktop: auto-tour plays and pauses",
-      "ok": true
-    },
-    {
-      "name": "desktop: About panel",
-      "ok": true
-    },
-    {
-      "name": "desktop: Free Explore orbits and hides the card",
-      "ok": true,
-      "detail": {
-        "before": 618.7255002082201,
-        "after": 799.8013271998957
-      }
-    },
-    {
       "name": "desktop stop 3: title, depth and zone",
       "ok": true,
       "detail": {
@@ -545,14 +386,22 @@
           "x": 1157.03125,
           "y": 84,
           "w": 100.96875,
-          "h": 356.484375
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
+      }
+    },
+    {
+      "name": "desktop stop 3: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
@@ -569,8 +418,8 @@
       "name": "desktop stop 3: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 789.7412307678109,
-        "y": 450.78304135615315
+        "x": 790.133331531473,
+        "y": 450.27223123966746
       }
     },
     {
@@ -600,10 +449,97 @@
       "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
+      "name": "desktop stop 2: title, depth and zone",
+      "ok": true,
+      "detail": {
+        "title": "Upper Canyon & Mucus Palaces",
+        "zone": "Upper Twilight / Mesopelagic Zone",
+        "depth": "~280 m depth",
+        "note": "Stylized 3D illustration • Representative habitat & depth",
+        "gauge": "Twilight",
+        "card": {
+          "x": 22,
+          "y": 110.765625,
+          "w": 376,
+          "h": 469.234375
+        },
+        "bar": {
+          "x": 22,
+          "y": 608,
+          "w": 376,
+          "h": 90
+        },
+        "panel": {
+          "x": 1157.03125,
+          "y": 84,
+          "w": 100.96875,
+          "h": 284.484375
+        },
+        "inset": {
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
+        }
+      }
+    },
+    {
+      "name": "desktop stop 2: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
+      "name": "desktop stop 2: camera within 65 m of the stated depth",
+      "ok": true,
+      "detail": 280
+    },
+    {
+      "name": "desktop stop 2: camera above the seafloor",
+      "ok": true,
+      "detail": 10.1
+    },
+    {
+      "name": "desktop stop 2: focal point clear of all panels",
+      "ok": true,
+      "detail": {
+        "x": 790.6324803687689,
+        "y": 465.2455707728262
+      }
+    },
+    {
+      "name": "desktop stop 2: creatures clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "larvacean",
+          "gap": 393,
+          "r": 194
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 2: creatures on screen and not hidden by terrain",
+      "ok": true,
+      "detail": [
+        [
+          "larvacean",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "desktop stop 2: illustration note",
+      "ok": true,
+      "detail": "Stylized 3D illustration • Representative habitat & depth"
+    },
+    {
       "name": "desktop stop 3: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 29.9,
+        "mean": 30.3,
         "sd": 6.9
       }
     },
@@ -626,7 +562,7 @@
       "name": "desktop stop 3: camera looks up at a wall skyline",
       "ok": true,
       "detail": {
-        "pitch": 14.7,
+        "pitch": 14.8,
         "skyline": 23.9
       }
     },
@@ -636,16 +572,56 @@
       "detail": [
         {
           "text": "Barreleye fish",
-          "x": 744.7296752929688,
-          "y": 372.5062561035156,
+          "x": 745.0296630859375,
+          "y": 372.0062561035156,
           "w": 90.140625,
           "h": 32.59375
         }
       ]
     },
     {
-      "name": "phone: returns to the tour",
+      "name": "desktop stop 2: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 46,
+        "sd": 32
+      }
+    },
+    {
+      "name": "desktop stop 2: source links shown",
+      "ok": true,
+      "detail": [
+        "https://www.mbari.org/news/taking-a-closer-look-leads-to-rediscovery-of-a-prevalent-deep-sea-animal/"
+      ]
+    },
+    {
+      "name": "desktop stop 2: starts at true scale with contours off",
       "ok": true
+    },
+    {
+      "name": "desktop stop 2: profile inset visible",
+      "ok": true
+    },
+    {
+      "name": "desktop stop 2: camera looks up at a wall skyline",
+      "ok": true,
+      "detail": {
+        "pitch": 15.8,
+        "skyline": 34.3
+      }
+    },
+    {
+      "name": "desktop stop 2: labels clear of panels and each other",
+      "ok": true,
+      "detail": [
+        {
+          "text": "Giant larvacean",
+          "x": 737.5203247070312,
+          "y": 245.00625610351562,
+          "w": 106.359375,
+          "h": 32.59375
+        }
+      ]
     },
     {
       "name": "desktop stop 4: title, depth and zone",
@@ -672,14 +648,22 @@
           "x": 1157.03125,
           "y": 84,
           "w": 100.96875,
-          "h": 356.484375
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
+      }
+    },
+    {
+      "name": "desktop stop 4: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
@@ -696,8 +680,8 @@
       "name": "desktop stop 4: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 789.7435578581043,
-        "y": 420.70129454536345
+        "x": 790.6186568799806,
+        "y": 419.72932872551144
       }
     },
     {
@@ -706,12 +690,12 @@
       "detail": [
         {
           "id": "vampire",
-          "gap": 233,
+          "gap": 234,
           "r": 103
         },
         {
           "id": "comb",
-          "gap": 579,
+          "gap": 580,
           "r": 60
         }
       ]
@@ -739,8 +723,8 @@
       "name": "desktop stop 4: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 30.8,
-        "sd": 14.7
+        "mean": 31.1,
+        "sd": 14.5
       }
     },
     {
@@ -765,47 +749,19 @@
       "detail": [
         {
           "text": "Vampire squid",
-          "x": 586.1609497070312,
-          "y": 327.8062438964844,
+          "x": 586.8609619140625,
+          "y": 326.8062438964844,
           "w": 95.078125,
           "h": 32.59375
         },
         {
           "text": "Bloody-belly comb jelly",
-          "x": 897.7203369140625,
-          "y": 290.40625,
+          "x": 898.3203125,
+          "y": 289.90625,
           "w": 153.359375,
           "h": 32.59375
         }
       ]
-    },
-    {
-      "name": "phone: profile marker follows the camera",
-      "ok": true
-    },
-    {
-      "name": "phone: inset switches to the plan map",
-      "ok": true
-    },
-    {
-      "name": "phone: detail tier",
-      "ok": true,
-      "detail": {
-        "regional": 256,
-        "tile": 256,
-        "shadow": 512,
-        "shadowLights": 1,
-        "snow": 3200,
-        "pixelRatio": 1.5
-      }
-    },
-    {
-      "name": "desktop: drained view renders",
-      "ok": true,
-      "detail": {
-        "mean": 152.8,
-        "sd": 37.7
-      }
     },
     {
       "name": "desktop stop 5: title, depth and zone",
@@ -832,14 +788,22 @@
           "x": 1157.03125,
           "y": 84,
           "w": 100.96875,
-          "h": 356.484375
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
+      }
+    },
+    {
+      "name": "desktop stop 5: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
@@ -856,8 +820,8 @@
       "name": "desktop stop 5: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 791.4942567960939,
-        "y": 556.3982878416654
+        "x": 791.6045833508748,
+        "y": 556.5280127776936
       }
     },
     {
@@ -866,7 +830,7 @@
       "detail": [
         {
           "id": "clams",
-          "gap": 393,
+          "gap": 394,
           "r": 227
         }
       ]
@@ -890,8 +854,8 @@
       "name": "desktop stop 5: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 49.7,
-        "sd": 25.7
+        "mean": 49.1,
+        "sd": 24.9
       }
     },
     {
@@ -915,91 +879,12 @@
       "detail": [
         {
           "text": "Vesicomyid clams & bacterial mats",
-          "x": 676.6015625,
-          "y": 432.40625,
+          "x": 676.7015380859375,
+          "y": 432.60626220703125,
           "w": 229.796875,
           "h": 32.59375
         }
       ]
-    },
-    {
-      "name": "desktop stop 7: title, depth and zone",
-      "ok": true,
-      "detail": {
-        "title": "The 53-Month Brood Ledge",
-        "zone": "Midnight / Bathypelagic Zone",
-        "depth": "~1,400 m depth",
-        "note": "Stylized 3D illustration • Representative habitat & depth",
-        "gauge": "Midnight",
-        "card": {
-          "x": 22,
-          "y": 92.109375,
-          "w": 376,
-          "h": 487.890625
-        },
-        "bar": {
-          "x": 22,
-          "y": 608,
-          "w": 376,
-          "h": 90
-        },
-        "panel": {
-          "x": 1134.75,
-          "y": 84,
-          "w": 123.25,
-          "h": 356.484375
-        },
-        "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
-        }
-      }
-    },
-    {
-      "name": "desktop stop 7: camera within 65 m of the stated depth",
-      "ok": true,
-      "detail": 1396
-    },
-    {
-      "name": "desktop stop 7: camera above the seafloor",
-      "ok": true,
-      "detail": 0.53
-    },
-    {
-      "name": "desktop stop 7: focal point clear of all panels",
-      "ok": true,
-      "detail": {
-        "x": 791.9178015372603,
-        "y": 495.79877580044274
-      }
-    },
-    {
-      "name": "desktop stop 7: creatures clear of the card",
-      "ok": true,
-      "detail": [
-        {
-          "id": "octopus",
-          "gap": 419,
-          "r": 221
-        }
-      ]
-    },
-    {
-      "name": "desktop stop 7: creatures on screen and not hidden by terrain",
-      "ok": true,
-      "detail": [
-        [
-          "octopus",
-          true
-        ]
-      ]
-    },
-    {
-      "name": "desktop stop 7: illustration note",
-      "ok": true,
-      "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
       "name": "desktop stop 6: title, depth and zone",
@@ -1026,14 +911,22 @@
           "x": 1134.75,
           "y": 84,
           "w": 123.25,
-          "h": 356.484375
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
+      }
+    },
+    {
+      "name": "desktop stop 6: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
@@ -1050,8 +943,8 @@
       "name": "desktop stop 6: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 791.1929152944683,
-        "y": 464.65752093316553
+        "x": 791.1518133162235,
+        "y": 464.54648966202853
       }
     },
     {
@@ -1066,7 +959,7 @@
         {
           "id": "siphonophore",
           "gap": 571,
-          "r": 76
+          "r": 75
         }
       ]
     },
@@ -1090,57 +983,98 @@
       "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
-      "name": "desktop stop 7: frame is not blank",
+      "name": "desktop stop 7: title, depth and zone",
       "ok": true,
       "detail": {
-        "mean": 58,
-        "sd": 52.1
+        "title": "The 53-Month Brood Ledge",
+        "zone": "Midnight / Bathypelagic Zone",
+        "depth": "~1,400 m depth",
+        "note": "Stylized 3D illustration • Representative habitat & depth",
+        "gauge": "Midnight",
+        "card": {
+          "x": 22,
+          "y": 92.109375,
+          "w": 376,
+          "h": 487.890625
+        },
+        "bar": {
+          "x": 22,
+          "y": 608,
+          "w": 376,
+          "h": 90
+        },
+        "panel": {
+          "x": 1134.75,
+          "y": 84,
+          "w": 123.25,
+          "h": 284.484375
+        },
+        "inset": {
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
+        }
       }
     },
     {
-      "name": "desktop stop 7: source links shown",
-      "ok": true,
-      "detail": [
-        "https://www.mbari.org/animal/warty-deep-sea-octopus/",
-        "https://www.mbari.org/news/deep-sea-octopus-broods-eggs-for-over-four-years-longer-than-any-known-animal/",
-        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4116195/"
-      ]
-    },
-    {
-      "name": "desktop stop 7: starts at true scale with contours off",
-      "ok": true
-    },
-    {
-      "name": "desktop stop 7: profile inset visible",
-      "ok": true
-    },
-    {
-      "name": "desktop stop 7: camera looks up at a wall skyline",
+      "name": "desktop stop 7: water on by default",
       "ok": true,
       "detail": {
-        "pitch": 8.8,
-        "skyline": 40.8
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
-      "name": "desktop stop 7: labels clear of panels and each other",
+      "name": "desktop stop 7: camera within 65 m of the stated depth",
+      "ok": true,
+      "detail": 1396
+    },
+    {
+      "name": "desktop stop 7: camera above the seafloor",
+      "ok": true,
+      "detail": 0.52
+    },
+    {
+      "name": "desktop stop 7: focal point clear of all panels",
+      "ok": true,
+      "detail": {
+        "x": 791.317974594408,
+        "y": 494.84563763908966
+      }
+    },
+    {
+      "name": "desktop stop 7: creatures clear of the card",
       "ok": true,
       "detail": [
         {
-          "text": "Warty deep-sea octopus",
-          "x": 737.9187622070312,
-          "y": 227.20623779296875,
-          "w": 156.5625,
-          "h": 32.59375
+          "id": "octopus",
+          "gap": 419,
+          "r": 220
         }
       ]
+    },
+    {
+      "name": "desktop stop 7: creatures on screen and not hidden by terrain",
+      "ok": true,
+      "detail": [
+        [
+          "octopus",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "desktop stop 7: illustration note",
+      "ok": true,
+      "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
       "name": "desktop stop 6: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 48.6,
-        "sd": 27.8
+        "mean": 48.7,
+        "sd": 27.7
       }
     },
     {
@@ -1180,9 +1114,55 @@
         },
         {
           "text": "Red siphonophore",
-          "x": 908.6687622070312,
-          "y": 266.8062438964844,
-          "w": 118.06243896484375,
+          "x": 908.46875,
+          "y": 266.40625,
+          "w": 118.0625,
+          "h": 32.59375
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 7: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 57.4,
+        "sd": 50.8
+      }
+    },
+    {
+      "name": "desktop stop 7: source links shown",
+      "ok": true,
+      "detail": [
+        "https://www.mbari.org/animal/warty-deep-sea-octopus/",
+        "https://www.mbari.org/news/deep-sea-octopus-broods-eggs-for-over-four-years-longer-than-any-known-animal/",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4116195/"
+      ]
+    },
+    {
+      "name": "desktop stop 7: starts at true scale with contours off",
+      "ok": true
+    },
+    {
+      "name": "desktop stop 7: profile inset visible",
+      "ok": true
+    },
+    {
+      "name": "desktop stop 7: camera looks up at a wall skyline",
+      "ok": true,
+      "detail": {
+        "pitch": 8.9,
+        "skyline": 40.8
+      }
+    },
+    {
+      "name": "desktop stop 7: labels clear of panels and each other",
+      "ok": true,
+      "detail": [
+        {
+          "text": "Warty deep-sea octopus",
+          "x": 737.21875,
+          "y": 226.60626220703125,
+          "w": 156.5625,
           "h": 32.59375
         }
       ]
@@ -1212,14 +1192,22 @@
           "x": 1134.75,
           "y": 84,
           "w": 123.25,
-          "h": 356.484375
+          "h": 284.484375
         },
         "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
         }
+      }
+    },
+    {
+      "name": "desktop stop 8: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
       }
     },
     {
@@ -1230,14 +1218,14 @@
     {
       "name": "desktop stop 8: camera above the seafloor",
       "ok": true,
-      "detail": 14.66
+      "detail": 14.65
     },
     {
       "name": "desktop stop 8: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 791.4122457386989,
-        "y": 375.3931261964886
+        "x": 791.1668482622315,
+        "y": 375.0438509365394
       }
     },
     {
@@ -1251,7 +1239,7 @@
         },
         {
           "id": "dragonfish",
-          "gap": 684,
+          "gap": 682,
           "r": 90
         }
       ]
@@ -1305,38 +1293,130 @@
       "detail": [
         {
           "text": "Giant phantom jelly",
-          "x": 646.5953369140625,
-          "y": 158.90625,
+          "x": 646.3953247070312,
+          "y": 158.7062530517578,
           "w": 132.609375,
           "h": 32.59375
         },
         {
           "text": "Dragonfish",
-          "x": 1044.614013671875,
-          "y": 302.3062438964844,
+          "x": 1042.714111328125,
+          "y": 299.20623779296875,
           "w": 73.171875,
           "h": 32.59375
         }
       ]
     },
     {
-      "name": "desktop: returns to the tour",
-      "ok": true
+      "name": "desktop stop 9: title, depth and zone",
+      "ok": true,
+      "detail": {
+        "title": "Whale Fall on the Deep Floor",
+        "zone": "Lower Midnight / Deep Canyon & Fan",
+        "depth": "~2,950 m depth",
+        "note": "Stylized 3D illustration • Representative habitat & depth",
+        "gauge": "Midnight",
+        "card": {
+          "x": 22,
+          "y": 61.84375,
+          "w": 376,
+          "h": 518.15625
+        },
+        "bar": {
+          "x": 22,
+          "y": 608,
+          "w": 376,
+          "h": 90
+        },
+        "panel": {
+          "x": 1134.75,
+          "y": 84,
+          "w": 123.25,
+          "h": 284.484375
+        },
+        "inset": {
+          "x": 1022,
+          "y": 552.3125,
+          "w": 236,
+          "h": 145.6875
+        }
+      }
+    },
+    {
+      "name": "desktop stop 9: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
+      "name": "desktop stop 9: camera within 65 m of the stated depth",
+      "ok": true,
+      "detail": 2949
+    },
+    {
+      "name": "desktop stop 9: camera above the seafloor",
+      "ok": true,
+      "detail": 1.05
+    },
+    {
+      "name": "desktop stop 9: focal point clear of all panels",
+      "ok": true,
+      "detail": {
+        "x": 791.3336498020092,
+        "y": 525.6016317235508
+      }
+    },
+    {
+      "name": "desktop stop 9: creatures clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "whalefall",
+          "gap": 384,
+          "r": 282
+        },
+        {
+          "id": "angler",
+          "gap": 618,
+          "r": 65
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 9: creatures on screen and not hidden by terrain",
+      "ok": true,
+      "detail": [
+        [
+          "whalefall",
+          true
+        ],
+        [
+          "angler",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "desktop stop 9: illustration note",
+      "ok": true,
+      "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
       "name": "phone stop 0: title, depth and zone",
       "ok": true,
       "detail": {
-        "title": "Above Monterey Bay",
-        "zone": "Surface / Coastline",
-        "depth": "~4,300 m above the bay",
-        "note": "Real NOAA + GMRT seafloor • 1× true vertical scale • Water shown clear",
+        "title": "Monterey Canyon, Drained",
+        "zone": "Above Monterey Bay, water removed",
+        "depth": "Shore to 3,283 m deep",
+        "note": "Real NOAA + GMRT seafloor • 1× true vertical scale • Water visually removed to reveal the seafloor",
         "gauge": "Above Bay",
         "card": {
           "x": 0,
-          "y": 557.453125,
+          "y": 541.859375,
           "w": 390,
-          "h": 286.546875
+          "h": 302.140625
         },
         "bar": {
           "x": 0,
@@ -1354,21 +1434,89 @@
       }
     },
     {
-      "name": "phone stop 0: camera within 65 m of the stated depth",
+      "name": "phone stop 0: water removed by default",
       "ok": true,
-      "detail": -4300
+      "detail": {
+        "drain": 1,
+        "waterOn": false
+      }
+    },
+    {
+      "name": "phone stop 0: camera high above the bay",
+      "ok": true,
+      "detail": -52000
     },
     {
       "name": "phone stop 0: camera above the seafloor",
       "ok": true,
-      "detail": 6076.93
+      "detail": 55078.74
     },
     {
       "name": "phone stop 0: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 195,
-        "y": 334.22968750000007
+        "x": 195.00000000000023,
+        "y": 334.2296875
+      }
+    },
+    {
+      "name": "phone stop 0 at 1x: Santa Cruz, Moss Landing and Monterey on screen and labeled",
+      "ok": true,
+      "detail": {
+        "coast": [
+          [
+            42,
+            259
+          ],
+          [
+            226,
+            240
+          ],
+          [
+            333,
+            296
+          ]
+        ],
+        "labels": [
+          "Santa Cruz",
+          "Moss Landing",
+          "Monterey",
+          "Soquel Canyon",
+          "Carmel Canyon",
+          "Monterey Canyon",
+          "Deep fan"
+        ]
+      }
+    },
+    {
+      "name": "phone stop 0 at 1x: canyon axis visible from the head to the deep fan",
+      "ok": true,
+      "detail": "10/12"
+    },
+    {
+      "name": "phone stop 0 at 1x: depth scale clear of panels and of the canyon axis",
+      "ok": true,
+      "detail": {
+        "bar": {
+          "x": 200.05938720703125,
+          "y": 442.8999938964844,
+          "w": 179.7125244140625,
+          "h": 60.100006103515625
+        },
+        "pole": {
+          "x": 298.3256919691944,
+          "y": 456.85061327906743,
+          "w": 8.596573491651156,
+          "h": 28.026101766802242
+        }
+      }
+    },
+    {
+      "name": "desktop stop 9: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 44.5,
+        "sd": 22.9
       }
     },
     {
@@ -1402,6 +1550,14 @@
       }
     },
     {
+      "name": "phone stop 1: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 1: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 82
@@ -1409,162 +1565,14 @@
     {
       "name": "phone stop 1: camera above the seafloor",
       "ok": true,
-      "detail": 14.06
+      "detail": 14.05
     },
     {
       "name": "phone stop 1: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 195.18142555491974,
-        "y": 491.95215598841133
-      }
-    },
-    {
-      "name": "desktop stop 9: title, depth and zone",
-      "ok": true,
-      "detail": {
-        "title": "Whale Fall on the Deep Floor",
-        "zone": "Lower Midnight / Deep Canyon & Fan",
-        "depth": "~2,950 m depth",
-        "note": "Stylized 3D illustration • Representative habitat & depth",
-        "gauge": "Midnight",
-        "card": {
-          "x": 22,
-          "y": 61.84375,
-          "w": 376,
-          "h": 518.15625
-        },
-        "bar": {
-          "x": 22,
-          "y": 608,
-          "w": 376,
-          "h": 90
-        },
-        "panel": {
-          "x": 1134.75,
-          "y": 84,
-          "w": 123.25,
-          "h": 356.484375
-        },
-        "inset": {
-          "x": 928,
-          "y": 508.25,
-          "w": 330,
-          "h": 189.75
-        }
-      }
-    },
-    {
-      "name": "desktop stop 9: camera within 65 m of the stated depth",
-      "ok": true,
-      "detail": 2949
-    },
-    {
-      "name": "desktop stop 9: camera above the seafloor",
-      "ok": true,
-      "detail": 1.05
-    },
-    {
-      "name": "desktop stop 9: focal point clear of all panels",
-      "ok": true,
-      "detail": {
-        "x": 791.5558347564875,
-        "y": 526.0823702236818
-      }
-    },
-    {
-      "name": "desktop stop 9: creatures clear of the card",
-      "ok": true,
-      "detail": [
-        {
-          "id": "whalefall",
-          "gap": 384,
-          "r": 282
-        },
-        {
-          "id": "angler",
-          "gap": 619,
-          "r": 65
-        }
-      ]
-    },
-    {
-      "name": "desktop stop 9: creatures on screen and not hidden by terrain",
-      "ok": true,
-      "detail": [
-        [
-          "whalefall",
-          true
-        ],
-        [
-          "angler",
-          true
-        ]
-      ]
-    },
-    {
-      "name": "desktop stop 9: illustration note",
-      "ok": true,
-      "detail": "Stylized 3D illustration • Representative habitat & depth"
-    },
-    {
-      "name": "phone stop 0: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 76.4,
-        "sd": 44.1
-      }
-    },
-    {
-      "name": "phone stop 0: sheet is at most 38% of the screen",
-      "ok": true,
-      "detail": 0.34
-    },
-    {
-      "name": "phone stop 0: source links shown",
-      "ok": true,
-      "detail": [
-        "https://www.mbari.org/know-your-ocean/monterey-canyon/",
-        "https://www.nps.gov/grca/learn/management/statistics.htm"
-      ]
-    },
-    {
-      "name": "phone stop 0: starts at true scale with contours off",
-      "ok": true
-    },
-    {
-      "name": "phone stop 0: profile inset visible",
-      "ok": true
-    },
-    {
-      "name": "phone stop 0: labels clear of panels and each other",
-      "ok": true,
-      "detail": []
-    },
-    {
-      "name": "phone stop 0: vertical scale bar and Grand Canyon marker",
-      "ok": true,
-      "detail": "Santa CruzMoss LandingMontereySea level 0 m800 m1,600 m2,400 m3,200 mGrand Canyonaverage depth~1,600 m (1 mile)Canyon floor here 2,110 m"
-    },
-    {
-      "name": "phone stop 1: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 85.9,
-        "sd": 32.1
-      }
-    },
-    {
-      "name": "phone stop 1: sheet is at most 38% of the screen",
-      "ok": true,
-      "detail": 0.367
-    },
-    {
-      "name": "desktop stop 9: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 44.9,
-        "sd": 23.3
+        "x": 195.0999614012985,
+        "y": 491.76806254376953
       }
     },
     {
@@ -1589,19 +1597,32 @@
       "detail": [
         {
           "text": "Osedax bone-eating worms",
-          "x": 693.171875,
-          "y": 323.40625,
+          "x": 692.9718627929688,
+          "y": 323.10626220703125,
           "w": 177.65625,
           "h": 32.59375
         },
         {
           "text": "Deep-sea anglerfish",
-          "x": 950.6702880859375,
-          "y": 318.70623779296875,
+          "x": 949.6702880859375,
+          "y": 317.40625,
           "w": 129.859375,
           "h": 32.59375
         }
       ]
+    },
+    {
+      "name": "phone stop 1: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 88.7,
+        "sd": 31.5
+      }
+    },
+    {
+      "name": "phone stop 1: sheet is at most 38% of the screen",
+      "ok": true,
+      "detail": 0.367
     },
     {
       "name": "phone stop 1: source links shown",
@@ -1633,127 +1654,150 @@
       "detail": []
     },
     {
-      "name": "phone stop 3: title, depth and zone",
+      "name": "phone stop 0 at 2.5x: Santa Cruz, Moss Landing and Monterey on screen and labeled",
       "ok": true,
       "detail": {
-        "title": "Twilight Canyon Walls",
-        "zone": "Twilight / Mesopelagic Zone",
-        "depth": "~580 m depth",
-        "note": "Stylized 3D illustration • Representative habitat & depth",
-        "gauge": "Twilight",
-        "card": {
-          "x": 0,
-          "y": 557.453125,
-          "w": 390,
-          "h": 286.546875
-        },
-        "bar": {
-          "x": 0,
-          "y": 748,
-          "w": 390,
-          "h": 96
-        },
-        "panel": null,
-        "inset": {
-          "x": 194,
-          "y": 62,
-          "w": 186,
-          "h": 132.25
-        }
-      }
-    },
-    {
-      "name": "phone stop 3: camera within 65 m of the stated depth",
-      "ok": true,
-      "detail": 580
-    },
-    {
-      "name": "phone stop 3: camera above the seafloor",
-      "ok": true,
-      "detail": 7.64
-    },
-    {
-      "name": "phone stop 3: focal point clear of all panels",
-      "ok": true,
-      "detail": {
-        "x": 193.76807587781659,
-        "y": 427.051592165191
-      }
-    },
-    {
-      "name": "phone stop 3: creatures clear of the card",
-      "ok": true,
-      "detail": [
-        {
-          "id": "barreleye",
-          "gap": 129,
-          "r": 85
-        }
-      ]
-    },
-    {
-      "name": "phone stop 3: creatures on screen and not hidden by terrain",
-      "ok": true,
-      "detail": [
-        [
-          "barreleye",
-          true
+        "coast": [
+          [
+            44,
+            254
+          ],
+          [
+            225,
+            234
+          ],
+          [
+            330,
+            294
+          ]
+        ],
+        "labels": [
+          "Santa Cruz",
+          "Moss Landing",
+          "Monterey",
+          "Soquel Canyon",
+          "Carmel Canyon",
+          "Monterey Canyon",
+          "Deep fan"
         ]
-      ]
-    },
-    {
-      "name": "phone stop 3: illustration note",
-      "ok": true,
-      "detail": "Stylized 3D illustration • Representative habitat & depth"
-    },
-    {
-      "name": "phone stop 3: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 39.3,
-        "sd": 23.1
       }
     },
     {
-      "name": "phone stop 3: sheet is at most 38% of the screen",
+      "name": "phone stop 0 at 2.5x: canyon axis visible from the head to the deep fan",
       "ok": true,
-      "detail": 0.34
+      "detail": "9/12"
     },
     {
-      "name": "phone stop 3: source links shown",
+      "name": "phone stop 0 at 2.5x: depth scale clear of panels and of the canyon axis",
+      "ok": true,
+      "detail": {
+        "bar": {
+          "x": 195.55938720703125,
+          "y": 456.5,
+          "w": 180.7125244140625,
+          "h": 77.70001220703125
+        },
+        "pole": {
+          "x": 292.4229272801136,
+          "y": 464.3745191998343,
+          "w": 10.971527138188264,
+          "h": 63.6961562147506
+        }
+      }
+    },
+    {
+      "name": "phone stop 0: note says the water is removed",
+      "ok": true,
+      "detail": "Real NOAA + GMRT seafloor • 1× true vertical scale • Water visually removed to reveal the seafloor"
+    },
+    {
+      "name": "phone stop 0: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 124,
+        "sd": 52.1
+      }
+    },
+    {
+      "name": "phone stop 0: sheet is at most 38% of the screen",
+      "ok": true,
+      "detail": 0.358
+    },
+    {
+      "name": "phone stop 0: source links shown",
       "ok": true,
       "detail": [
-        "https://www.mbari.org/animal/barreleye-fish/"
+        "https://www.mbari.org/know-your-ocean/monterey-canyon/",
+        "https://www.nps.gov/grca/learn/management/statistics.htm"
       ]
     },
     {
-      "name": "phone stop 3: starts at true scale with contours off",
+      "name": "phone stop 0: starts at true scale with contours off",
       "ok": true
     },
     {
-      "name": "phone stop 3: profile inset visible",
+      "name": "phone stop 0: profile inset visible",
       "ok": true
     },
     {
-      "name": "phone stop 3: camera looks up at a wall skyline",
-      "ok": true,
-      "detail": {
-        "pitch": 14.7,
-        "skyline": 21.7
-      }
-    },
-    {
-      "name": "phone stop 3: labels clear of panels and each other",
+      "name": "phone stop 0: labels clear of panels and each other",
       "ok": true,
       "detail": [
         {
-          "text": "Barreleye fish",
-          "x": 151.5500030517578,
-          "y": 357.5,
-          "w": 84.5,
-          "h": 31.5
+          "text": "Santa Cruz",
+          "x": 11.6640625,
+          "y": 218.72500610351562,
+          "w": 59.671875,
+          "h": 39.875
+        },
+        {
+          "text": "Moss Landing",
+          "x": 188.3984375,
+          "y": 200.02499389648438,
+          "w": 75.203125,
+          "h": 39.875
+        },
+        {
+          "text": "Monterey",
+          "x": 307.7593688964844,
+          "y": 255.82501220703125,
+          "w": 51.28125,
+          "h": 39.875
+        },
+        {
+          "text": "Soquel Canyon",
+          "x": 82.30937194824219,
+          "y": 244.29998779296875,
+          "w": 104.78125,
+          "h": 17
+        },
+        {
+          "text": "Carmel Canyon",
+          "x": 272.0390625,
+          "y": 334.1000061035156,
+          "w": 109.921875,
+          "h": 17
+        },
+        {
+          "text": "Monterey Canyon",
+          "x": 120.125,
+          "y": 363.5,
+          "w": 125.75,
+          "h": 17
+        },
+        {
+          "text": "Deep fan",
+          "x": 77.00312805175781,
+          "y": 474.70001220703125,
+          "w": 63.59375,
+          "h": 17
         }
       ]
+    },
+    {
+      "name": "phone stop 0: vertical scale bar and Grand Canyon marker",
+      "ok": true,
+      "detail": "Santa CruzMoss LandingMontereySoquel CanyonCarmel CanyonMonterey CanyonDeep fanSea level 0 m1,600 m3,200 mGrand Canyonaverage depth~1,600 mFloor here 1,380 m"
     },
     {
       "name": "phone stop 2: title, depth and zone",
@@ -1786,6 +1830,14 @@
       }
     },
     {
+      "name": "phone stop 2: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 2: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 280
@@ -1799,8 +1851,8 @@
       "name": "phone stop 2: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 194.60444922698264,
-        "y": 398.84109262721654
+        "x": 194.5680326120233,
+        "y": 398.9616521295727
       }
     },
     {
@@ -1809,7 +1861,7 @@
       "detail": [
         {
           "id": "larvacean",
-          "gap": 159,
+          "gap": 158,
           "r": 108
         }
       ]
@@ -1833,8 +1885,8 @@
       "name": "phone stop 2: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 67.3,
-        "sd": 47
+        "mean": 68.4,
+        "sd": 46.4
       }
     },
     {
@@ -1872,8 +1924,139 @@
         {
           "text": "Giant larvacean",
           "x": 144.74063110351562,
-          "y": 262.20001220703125,
+          "y": 262.3999938964844,
           "w": 99.71875,
+          "h": 31.5
+        }
+      ]
+    },
+    {
+      "name": "phone stop 3: title, depth and zone",
+      "ok": true,
+      "detail": {
+        "title": "Twilight Canyon Walls",
+        "zone": "Twilight / Mesopelagic Zone",
+        "depth": "~580 m depth",
+        "note": "Stylized 3D illustration • Representative habitat & depth",
+        "gauge": "Twilight",
+        "card": {
+          "x": 0,
+          "y": 557.453125,
+          "w": 390,
+          "h": 286.546875
+        },
+        "bar": {
+          "x": 0,
+          "y": 748,
+          "w": 390,
+          "h": 96
+        },
+        "panel": null,
+        "inset": {
+          "x": 194,
+          "y": 62,
+          "w": 186,
+          "h": 132.25
+        }
+      }
+    },
+    {
+      "name": "phone stop 3: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
+      "name": "phone stop 3: camera within 65 m of the stated depth",
+      "ok": true,
+      "detail": 580
+    },
+    {
+      "name": "phone stop 3: camera above the seafloor",
+      "ok": true,
+      "detail": 7.64
+    },
+    {
+      "name": "phone stop 3: focal point clear of all panels",
+      "ok": true,
+      "detail": {
+        "x": 194.40274181204455,
+        "y": 426.22467219285477
+      }
+    },
+    {
+      "name": "phone stop 3: creatures clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "barreleye",
+          "gap": 130,
+          "r": 85
+        }
+      ]
+    },
+    {
+      "name": "phone stop 3: creatures on screen and not hidden by terrain",
+      "ok": true,
+      "detail": [
+        [
+          "barreleye",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "phone stop 3: illustration note",
+      "ok": true,
+      "detail": "Stylized 3D illustration • Representative habitat & depth"
+    },
+    {
+      "name": "phone stop 3: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 39.6,
+        "sd": 22.9
+      }
+    },
+    {
+      "name": "phone stop 3: sheet is at most 38% of the screen",
+      "ok": true,
+      "detail": 0.34
+    },
+    {
+      "name": "phone stop 3: source links shown",
+      "ok": true,
+      "detail": [
+        "https://www.mbari.org/animal/barreleye-fish/"
+      ]
+    },
+    {
+      "name": "phone stop 3: starts at true scale with contours off",
+      "ok": true
+    },
+    {
+      "name": "phone stop 3: profile inset visible",
+      "ok": true
+    },
+    {
+      "name": "phone stop 3: camera looks up at a wall skyline",
+      "ok": true,
+      "detail": {
+        "pitch": 14.8,
+        "skyline": 21.6
+      }
+    },
+    {
+      "name": "phone stop 3: labels clear of panels and each other",
+      "ok": true,
+      "detail": [
+        {
+          "text": "Barreleye fish",
+          "x": 152.14999389648438,
+          "y": 356.79998779296875,
+          "w": 84.5,
           "h": 31.5
         }
       ]
@@ -1909,6 +2092,14 @@
       }
     },
     {
+      "name": "phone stop 4: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 4: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 750
@@ -1922,8 +2113,8 @@
       "name": "phone stop 4: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 194.40883432506092,
-        "y": 398.1822677666701
+        "x": 194.4554269360963,
+        "y": 398.1304699199503
       }
     },
     {
@@ -1962,85 +2153,11 @@
       "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
-      "name": "phone stop 5: title, depth and zone",
-      "ok": true,
-      "detail": {
-        "title": "Cold-Seep Clam Fields",
-        "zone": "Twilight / Canyon Wall Bench",
-        "depth": "~880 m depth",
-        "note": "Stylized 3D illustration • Representative habitat & depth",
-        "gauge": "Twilight",
-        "card": {
-          "x": 0,
-          "y": 557.453125,
-          "w": 390,
-          "h": 286.546875
-        },
-        "bar": {
-          "x": 0,
-          "y": 748,
-          "w": 390,
-          "h": 96
-        },
-        "panel": null,
-        "inset": {
-          "x": 194,
-          "y": 62,
-          "w": 186,
-          "h": 132.25
-        }
-      }
-    },
-    {
-      "name": "phone stop 5: camera within 65 m of the stated depth",
-      "ok": true,
-      "detail": 879
-    },
-    {
-      "name": "phone stop 5: camera above the seafloor",
-      "ok": true,
-      "detail": 2.95
-    },
-    {
-      "name": "phone stop 5: focal point clear of all panels",
-      "ok": true,
-      "detail": {
-        "x": 195.24976792010077,
-        "y": 482.27630413743094
-      }
-    },
-    {
-      "name": "phone stop 5: creatures clear of the card",
-      "ok": true,
-      "detail": [
-        {
-          "id": "clams",
-          "gap": 74,
-          "r": 136
-        }
-      ]
-    },
-    {
-      "name": "phone stop 5: creatures on screen and not hidden by terrain",
-      "ok": true,
-      "detail": [
-        [
-          "clams",
-          true
-        ]
-      ]
-    },
-    {
-      "name": "phone stop 5: illustration note",
-      "ok": true,
-      "detail": "Stylized 3D illustration • Representative habitat & depth"
-    },
-    {
       "name": "phone stop 4: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 42.2,
-        "sd": 25.1
+        "mean": 42.1,
+        "sd": 25.3
       }
     },
     {
@@ -2071,25 +2188,107 @@
         {
           "text": "Vampire squid",
           "x": 144.4296875,
-          "y": 229.10000610351562,
+          "y": 229,
           "w": 89.140625,
           "h": 31.5
         },
         {
           "text": "Bloody-belly comb jelly",
-          "x": 140.4171905517578,
-          "y": 417.20001220703125,
-          "w": 143.76560974121094,
+          "x": 140.51718139648438,
+          "y": 417.1000061035156,
+          "w": 143.765625,
           "h": 31.5
         }
       ]
     },
     {
+      "name": "phone stop 5: title, depth and zone",
+      "ok": true,
+      "detail": {
+        "title": "Cold-Seep Clam Fields",
+        "zone": "Twilight / Canyon Wall Bench",
+        "depth": "~880 m depth",
+        "note": "Stylized 3D illustration • Representative habitat & depth",
+        "gauge": "Twilight",
+        "card": {
+          "x": 0,
+          "y": 557.453125,
+          "w": 390,
+          "h": 286.546875
+        },
+        "bar": {
+          "x": 0,
+          "y": 748,
+          "w": 390,
+          "h": 96
+        },
+        "panel": null,
+        "inset": {
+          "x": 194,
+          "y": 62,
+          "w": 186,
+          "h": 132.25
+        }
+      }
+    },
+    {
+      "name": "phone stop 5: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
+      "name": "phone stop 5: camera within 65 m of the stated depth",
+      "ok": true,
+      "detail": 879
+    },
+    {
+      "name": "phone stop 5: camera above the seafloor",
+      "ok": true,
+      "detail": 2.95
+    },
+    {
+      "name": "phone stop 5: focal point clear of all panels",
+      "ok": true,
+      "detail": {
+        "x": 195.21081008045513,
+        "y": 482.22967391463624
+      }
+    },
+    {
+      "name": "phone stop 5: creatures clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "clams",
+          "gap": 74,
+          "r": 136
+        }
+      ]
+    },
+    {
+      "name": "phone stop 5: creatures on screen and not hidden by terrain",
+      "ok": true,
+      "detail": [
+        [
+          "clams",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "phone stop 5: illustration note",
+      "ok": true,
+      "detail": "Stylized 3D illustration • Representative habitat & depth"
+    },
+    {
       "name": "phone stop 5: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 80.1,
-        "sd": 37.2
+        "mean": 78.3,
+        "sd": 36.5
       }
     },
     {
@@ -2118,9 +2317,9 @@
       "detail": [
         {
           "text": "Vesicomyid clams & bacterial mats",
-          "x": 87.58125305175781,
-          "y": 396.1000061035156,
-          "w": 215.43748474121094,
+          "x": 87.48124694824219,
+          "y": 396,
+          "w": 215.43751525878906,
           "h": 31.5
         }
       ]
@@ -2156,6 +2355,14 @@
       }
     },
     {
+      "name": "phone stop 6: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 6: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 1085
@@ -2169,8 +2376,8 @@
       "name": "phone stop 6: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 195.12328170415861,
-        "y": 423.074792354123
+        "x": 195.0799606209892,
+        "y": 422.9574083830429
       }
     },
     {
@@ -2209,93 +2416,6 @@
       "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
-      "name": "phone stop 6: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 62.1,
-        "sd": 30.6
-      }
-    },
-    {
-      "name": "phone stop 6: sheet is at most 38% of the screen",
-      "ok": true,
-      "detail": 0.34
-    },
-    {
-      "name": "phone stop 6: source links shown",
-      "ok": true,
-      "detail": [
-        "https://www.mbari.org/animal/bubblegum-coral/",
-        "https://www.mbari.org/animal/red-siphonophore/"
-      ]
-    },
-    {
-      "name": "phone stop 6: starts at true scale with contours off",
-      "ok": true
-    },
-    {
-      "name": "phone stop 6: profile inset visible",
-      "ok": true
-    },
-    {
-      "name": "phone stop 6: camera looks up at a wall skyline",
-      "ok": true,
-      "detail": {
-        "pitch": 3.9,
-        "skyline": 27.3
-      }
-    },
-    {
-      "name": "phone stop 6: labels clear of panels and each other",
-      "ok": true,
-      "detail": [
-        {
-          "text": "Bubblegum coral",
-          "x": 124.86093139648438,
-          "y": 286.8999938964844,
-          "w": 104.078125,
-          "h": 31.5
-        },
-        {
-          "text": "Red siphonophore",
-          "x": 107.06405639648438,
-          "y": 210.60000610351562,
-          "w": 110.671875,
-          "h": 31.5
-        }
-      ]
-    },
-    {
-      "name": "phone stop 6: coral base, its label and the siphonophore are all separate",
-      "ok": true,
-      "detail": {
-        "coral": {
-          "id": "coral",
-          "x": 176.69871461851676,
-          "y": 423.5649949122668,
-          "r": 98.23730818162608,
-          "lineOfSight": true,
-          "depth": 1084.7665987044356
-        },
-        "siphonophore": {
-          "id": "siphonophore",
-          "x": 162.36345174519758,
-          "y": 263.5621132411745,
-          "r": 42.394428275171464,
-          "lineOfSight": true,
-          "depth": 1084.0082587890624
-        },
-        "label": {
-          "text": "Bubblegum coral",
-          "x": 124.86093139648438,
-          "y": 286.8999938964844,
-          "w": 104.078125,
-          "h": 31.5
-        },
-        "sheetTop": 557.453125
-      }
-    },
-    {
       "name": "phone stop 7: title, depth and zone",
       "ok": true,
       "detail": {
@@ -2326,6 +2446,14 @@
       }
     },
     {
+      "name": "phone stop 7: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 7: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 1395
@@ -2333,14 +2461,14 @@
     {
       "name": "phone stop 7: camera above the seafloor",
       "ok": true,
-      "detail": 0.7
+      "detail": 0.69
     },
     {
       "name": "phone stop 7: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 195.61284903591348,
-        "y": 405.3452841121204
+        "x": 195.2578095641727,
+        "y": 404.85215982745433
       }
     },
     {
@@ -2368,6 +2496,144 @@
       "name": "phone stop 7: illustration note",
       "ok": true,
       "detail": "Stylized 3D illustration • Representative habitat & depth"
+    },
+    {
+      "name": "phone stop 7: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 94.1,
+        "sd": 51.5
+      }
+    },
+    {
+      "name": "phone stop 7: sheet is at most 38% of the screen",
+      "ok": true,
+      "detail": 0.34
+    },
+    {
+      "name": "phone stop 7: source links shown",
+      "ok": true,
+      "detail": [
+        "https://www.mbari.org/animal/warty-deep-sea-octopus/",
+        "https://www.mbari.org/news/deep-sea-octopus-broods-eggs-for-over-four-years-longer-than-any-known-animal/",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4116195/"
+      ]
+    },
+    {
+      "name": "phone stop 7: starts at true scale with contours off",
+      "ok": true
+    },
+    {
+      "name": "phone stop 7: profile inset visible",
+      "ok": true
+    },
+    {
+      "name": "phone stop 7: camera looks up at a wall skyline",
+      "ok": true,
+      "detail": {
+        "pitch": 8.9,
+        "skyline": 39.4
+      }
+    },
+    {
+      "name": "phone stop 7: labels clear of panels and each other",
+      "ok": true,
+      "detail": [
+        {
+          "text": "Warty deep-sea octopus",
+          "x": 134.20938110351562,
+          "y": 250.60000610351562,
+          "w": 146.78125,
+          "h": 31.5
+        }
+      ]
+    },
+    {
+      "name": "phone stop 6: frame is not blank",
+      "ok": true,
+      "detail": {
+        "mean": 62,
+        "sd": 30.6
+      }
+    },
+    {
+      "name": "phone stop 6: sheet is at most 38% of the screen",
+      "ok": true,
+      "detail": 0.34
+    },
+    {
+      "name": "phone stop 6: source links shown",
+      "ok": true,
+      "detail": [
+        "https://www.mbari.org/animal/bubblegum-coral/",
+        "https://www.mbari.org/animal/red-siphonophore/"
+      ]
+    },
+    {
+      "name": "phone stop 6: starts at true scale with contours off",
+      "ok": true
+    },
+    {
+      "name": "phone stop 6: profile inset visible",
+      "ok": true
+    },
+    {
+      "name": "phone stop 6: camera looks up at a wall skyline",
+      "ok": true,
+      "detail": {
+        "pitch": 4,
+        "skyline": 27.3
+      }
+    },
+    {
+      "name": "phone stop 6: labels clear of panels and each other",
+      "ok": true,
+      "detail": [
+        {
+          "text": "Bubblegum coral",
+          "x": 124.76094055175781,
+          "y": 286.8999938964844,
+          "w": 104.078125,
+          "h": 31.5
+        },
+        {
+          "text": "Red siphonophore",
+          "x": 107.06405639648438,
+          "y": 210.1999969482422,
+          "w": 110.671875,
+          "h": 31.5
+        }
+      ]
+    },
+    {
+      "name": "phone stop 6: coral base, its label and the siphonophore are all separate",
+      "ok": true,
+      "detail": {
+        "coral": {
+          "id": "coral",
+          "x": 176.662693111969,
+          "y": 423.4646169133809,
+          "r": 98.20909670162405,
+          "lineOfSight": true,
+          "depth": 1084.7665987044356
+        },
+        "siphonophore": {
+          "id": "siphonophore",
+          "x": 162.3025642352126,
+          "y": 263.20937448702034,
+          "r": 42.36598574383109,
+          "lineOfSight": true,
+          "depth": 1084.0082587890624
+        },
+        "label": {
+          "text": "Bubblegum coral",
+          "x": 124.76094055175781,
+          "y": 286.8999938964844,
+          "w": 104.078125,
+          "h": 31.5
+        },
+        "sheetTop": 557.453125
+      }
     },
     {
       "name": "phone stop 8: title, depth and zone",
@@ -2400,6 +2666,14 @@
       }
     },
     {
+      "name": "phone stop 8: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 8: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 2101
@@ -2413,8 +2687,8 @@
       "name": "phone stop 8: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 195.17386083238227,
-        "y": 356.1298232982941
+        "x": 195.1630783552725,
+        "y": 356.11443058565084
       }
     },
     {
@@ -2453,68 +2727,17 @@
       "detail": "Stylized 3D illustration • Representative habitat & depth"
     },
     {
-      "name": "phone stop 7: frame is not blank",
-      "ok": true,
-      "detail": {
-        "mean": 95.2,
-        "sd": 51.7
-      }
-    },
-    {
-      "name": "phone stop 7: sheet is at most 38% of the screen",
-      "ok": true,
-      "detail": 0.34
-    },
-    {
       "name": "phone stop 8: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 30.6,
-        "sd": 25.9
+        "mean": 30.2,
+        "sd": 26
       }
     },
     {
       "name": "phone stop 8: sheet is at most 38% of the screen",
       "ok": true,
       "detail": 0.34
-    },
-    {
-      "name": "phone stop 7: source links shown",
-      "ok": true,
-      "detail": [
-        "https://www.mbari.org/animal/warty-deep-sea-octopus/",
-        "https://www.mbari.org/news/deep-sea-octopus-broods-eggs-for-over-four-years-longer-than-any-known-animal/",
-        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4116195/"
-      ]
-    },
-    {
-      "name": "phone stop 7: starts at true scale with contours off",
-      "ok": true
-    },
-    {
-      "name": "phone stop 7: profile inset visible",
-      "ok": true
-    },
-    {
-      "name": "phone stop 7: camera looks up at a wall skyline",
-      "ok": true,
-      "detail": {
-        "pitch": 8.9,
-        "skyline": 39.4
-      }
-    },
-    {
-      "name": "phone stop 7: labels clear of panels and each other",
-      "ok": true,
-      "detail": [
-        {
-          "text": "Warty deep-sea octopus",
-          "x": 134.609375,
-          "y": 251,
-          "w": 146.78125,
-          "h": 31.5
-        }
-      ]
     },
     {
       "name": "phone stop 8: source links shown",
@@ -2545,9 +2768,9 @@
         },
         {
           "text": "Dragonfish",
-          "x": 221.3953094482422,
-          "y": 338.70001220703125,
-          "w": 68.60939025878906,
+          "x": 221.29531860351562,
+          "y": 338.6000061035156,
+          "w": 68.609375,
           "h": 31.5
         }
       ]
@@ -2583,6 +2806,14 @@
       }
     },
     {
+      "name": "phone stop 9: water on by default",
+      "ok": true,
+      "detail": {
+        "drain": 0,
+        "waterOn": true
+      }
+    },
+    {
       "name": "phone stop 9: camera within 65 m of the stated depth",
       "ok": true,
       "detail": 2947
@@ -2596,8 +2827,8 @@
       "name": "phone stop 9: focal point clear of all panels",
       "ok": true,
       "detail": {
-        "x": 195.2692889854634,
-        "y": 440.0096737956569
+        "x": 195.2942767452259,
+        "y": 440.057592763712
       }
     },
     {
@@ -2639,8 +2870,8 @@
       "name": "phone stop 9: frame is not blank",
       "ok": true,
       "detail": {
-        "mean": 78.5,
-        "sd": 37.1
+        "mean": 77.7,
+        "sd": 37
       }
     },
     {
@@ -2678,7 +2909,7 @@
         {
           "text": "Deep-sea anglerfish",
           "x": 169.4250030517578,
-          "y": 212.1999969482422,
+          "y": 212.3000030517578,
           "w": 121.74998474121094,
           "h": 31.5
         }
@@ -2690,9 +2921,868 @@
       "detail": []
     },
     {
+      "name": "zero console errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "zero uncaught page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "desktop stop 1 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 207.9,
+        "sd": 8.8
+      }
+    },
+    {
+      "name": "desktop stop 1 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 4.65
+    },
+    {
+      "name": "desktop stop 3 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 204.9,
+        "sd": 12.5
+      }
+    },
+    {
+      "name": "desktop stop 3 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 7.96
+    },
+    {
+      "name": "desktop stop 3 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "barreleye",
+          "x": 791,
+          "y": 464,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 2 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 194,
+        "sd": 17.7
+      }
+    },
+    {
+      "name": "desktop stop 2 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 7.36
+    },
+    {
+      "name": "desktop stop 2 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "larvacean",
+          "x": 791,
+          "y": 475,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 4 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 189.1,
+        "sd": 45.7
+      }
+    },
+    {
+      "name": "desktop stop 4 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 20.83
+    },
+    {
+      "name": "desktop stop 4 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "vampire",
+          "x": 764,
+          "y": 443,
+          "los": true
+        },
+        {
+          "id": "comb",
+          "x": 905,
+          "y": 404,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 5 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 169.5,
+        "sd": 49.1
+      }
+    },
+    {
+      "name": "desktop stop 5 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.46
+    },
+    {
+      "name": "desktop stop 5 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "clams",
+          "x": 791,
+          "y": 547,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 7 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 161.5,
+        "sd": 36.7
+      }
+    },
+    {
+      "name": "desktop stop 7 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.39
+    },
+    {
+      "name": "desktop stop 7 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "octopus",
+          "x": 758,
+          "y": 502,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 6 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 166.8,
+        "sd": 24.1
+      }
+    },
+    {
+      "name": "desktop stop 6 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.45
+    },
+    {
+      "name": "desktop stop 6 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "coral",
+          "x": 734,
+          "y": 487,
+          "los": true
+        },
+        {
+          "id": "siphonophore",
+          "x": 1041,
+          "y": 508,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 8 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 194,
+        "sd": 32.1
+      }
+    },
+    {
+      "name": "desktop stop 8 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 5.74
+    },
+    {
+      "name": "desktop stop 8 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "phantom",
+          "x": 761,
+          "y": 335,
+          "los": true
+        },
+        {
+          "id": "dragonfish",
+          "x": 1031,
+          "y": 437,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "desktop stop 9 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 197,
+        "sd": 28.2
+      }
+    },
+    {
+      "name": "desktop stop 9 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.45
+    },
+    {
+      "name": "desktop stop 9 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "whalefall",
+          "x": 815,
+          "y": 532,
+          "los": true
+        },
+        {
+          "id": "angler",
+          "x": 556,
+          "y": 458,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 1 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 155.5,
+        "sd": 69.4
+      }
+    },
+    {
+      "name": "phone stop 1 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 3.07
+    },
+    {
+      "name": "phone stop 3 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 163.6,
+        "sd": 68
+      }
+    },
+    {
+      "name": "phone stop 3 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 6.96
+    },
+    {
+      "name": "phone stop 3 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "barreleye",
+          "x": 195,
+          "y": 435,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 2 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 162.3,
+        "sd": 64.3
+      }
+    },
+    {
+      "name": "phone stop 2 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 4.79
+    },
+    {
+      "name": "phone stop 2 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "larvacean",
+          "x": 195,
+          "y": 412,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 5 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 104.8,
+        "sd": 39.1
+      }
+    },
+    {
+      "name": "phone stop 5 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.47
+    },
+    {
+      "name": "phone stop 5 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "clams",
+          "x": 195,
+          "y": 479,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 4 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 150.8,
+        "sd": 80
+      }
+    },
+    {
+      "name": "phone stop 4 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 16.53
+    },
+    {
+      "name": "phone stop 4 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "vampire",
+          "x": 202,
+          "y": 354,
+          "los": true
+        },
+        {
+          "id": "comb",
+          "x": 194,
+          "y": 475,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 6 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 135.8,
+        "sd": 54.3
+      }
+    },
+    {
+      "name": "phone stop 6 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.46
+    },
+    {
+      "name": "phone stop 6 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "coral",
+          "x": 184,
+          "y": 422,
+          "los": true
+        },
+        {
+          "id": "siphonophore",
+          "x": 180,
+          "y": 361,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 7 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 121.9,
+        "sd": 50.8
+      }
+    },
+    {
+      "name": "phone stop 7 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 0.46
+    },
+    {
+      "name": "phone stop 7 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "octopus",
+          "x": 181,
+          "y": 418,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 9 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 114.3,
+        "sd": 47
+      }
+    },
+    {
+      "name": "phone stop 9 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 4.26
+    },
+    {
+      "name": "phone stop 9 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "whalefall",
+          "x": 208,
+          "y": 449,
+          "los": true
+        },
+        {
+          "id": "angler",
+          "x": 212,
+          "y": 351,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "phone stop 8 drained: daylight view of the walls",
+      "ok": true,
+      "detail": {
+        "mean": 86.2,
+        "sd": 43.1
+      }
+    },
+    {
+      "name": "phone stop 8 drained: camera above the seafloor",
+      "ok": true,
+      "detail": 14.06
+    },
+    {
+      "name": "phone stop 8 drained: animals visible and clear of the card",
+      "ok": true,
+      "detail": [
+        {
+          "id": "phantom",
+          "x": 167,
+          "y": 354,
+          "los": true
+        },
+        {
+          "id": "dragonfish",
+          "x": 220,
+          "y": 389,
+          "los": true
+        }
+      ]
+    },
+    {
+      "name": "all jobs completed",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "zero console errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "zero uncaught page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "desktop: opens above the bay",
+      "ok": true,
+      "detail": -18500
+    },
+    {
+      "name": "desktop reduced motion: instant cut, no autoplay",
+      "ok": true,
+      "detail": {
+        "depth": 82
+      }
+    },
+    {
+      "name": "desktop: 1x is the pressed default",
+      "ok": true
+    },
+    {
+      "name": "desktop: 2.5x steepens the wall, keeps true depth and the creature",
+      "ok": true,
+      "detail": {
+        "before": 23.80089441098779,
+        "after": 49.489239420404964,
+        "depth": 580.0337245269369
+      }
+    },
+    {
+      "name": "desktop reduced motion: camera holds still",
+      "ok": true
+    },
+    {
+      "name": "desktop reduced motion: water switches instantly",
+      "ok": true
+    },
+    {
+      "name": "desktop: contours toggle on and off",
+      "ok": true
+    },
+    {
+      "name": "desktop: returns to true scale",
+      "ok": true,
+      "detail": {
+        "before": 23.80089441098779,
+        "after": 24.172368260518702
+      }
+    },
+    {
+      "name": "desktop: arrow key advances",
+      "ok": true
+    },
+    {
+      "name": "desktop water: toggle refills stop 0 and retitles the card",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=0&water=1"
+    },
+    {
+      "name": "desktop: descent crosses the surface smoothly",
+      "ok": true,
+      "detail": {
+        "from": -18500,
+        "to": 82,
+        "frames": 724,
+        "largestStepMeters": 416.7
+      }
+    },
+    {
+      "name": "desktop: sea rises steadily during the dive",
+      "ok": true,
+      "detail": {
+        "frames": 724
+      }
+    },
+    {
+      "name": "desktop: URL updates without reload",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=1"
+    },
+    {
+      "name": "desktop: profile marker follows the camera",
+      "ok": true
+    },
+    {
+      "name": "desktop: inset switches to the plan map",
+      "ok": true
+    },
+    {
+      "name": "desktop: detail tier",
+      "ok": true,
+      "detail": {
+        "regional": 512,
+        "tile": 512,
+        "shadow": 1536,
+        "shadowLights": 2,
+        "snow": 11000,
+        "pixelRatio": 1
+      }
+    },
+    {
+      "name": "desktop water: second press drains it and restores the automatic rule",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=0"
+    },
+    {
+      "name": "phone: opens above the bay",
+      "ok": true,
+      "detail": -52000
+    },
+    {
+      "name": "phone: every visible button is at least 44 px tall",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "phone: inset shows the map",
+      "ok": true
+    },
+    {
+      "name": "desktop: Back returns",
+      "ok": true
+    },
+    {
+      "name": "phone: inset shows the profile",
+      "ok": true
+    },
+    {
+      "name": "desktop: auto-tour plays and pauses",
+      "ok": true
+    },
+    {
+      "name": "desktop: About panel",
+      "ok": true
+    },
+    {
+      "name": "phone: auto-tour plays and pauses",
+      "ok": true
+    },
+    {
+      "name": "phone: About panel",
+      "ok": true
+    },
+    {
+      "name": "desktop: Free Explore orbits and hides the card",
+      "ok": true,
+      "detail": {
+        "before": 614.1608338837434,
+        "after": 794.3064122188986
+      }
+    },
+    {
+      "name": "desktop: returns to the tour",
+      "ok": true
+    },
+    {
+      "name": "phone: Free Explore orbits and hides the card",
+      "ok": true,
+      "detail": {
+        "before": 185.41250498403238,
+        "after": 178.6201290067064
+      }
+    },
+    {
+      "name": "phone: returns to the tour",
+      "ok": true
+    },
+    {
+      "name": "phone reduced motion: instant cut, no autoplay",
+      "ok": true,
+      "detail": {
+        "depth": 82
+      }
+    },
+    {
+      "name": "phone: 1x is the pressed default",
+      "ok": true
+    },
+    {
+      "name": "phone reduced motion: camera holds still",
+      "ok": true
+    },
+    {
+      "name": "phone reduced motion: water switches instantly",
+      "ok": true
+    },
+    {
+      "name": "desktop water: stop 0 to stop 1 refills the bay",
+      "ok": true,
+      "detail": {
+        "drain": 0
+      }
+    },
+    {
+      "name": "phone: 2.5x steepens the wall, keeps true depth and the creature",
+      "ok": true,
+      "detail": {
+        "before": 21.604008957599234,
+        "after": 45.67268802909403,
+        "depth": 580.0374490434396
+      }
+    },
+    {
+      "name": "phone: descent crosses the surface smoothly",
+      "ok": true,
+      "detail": {
+        "from": -52000,
+        "to": 82,
+        "frames": 1031,
+        "largestStepMeters": 919
+      }
+    },
+    {
+      "name": "phone: sea rises steadily during the dive",
+      "ok": true,
+      "detail": {
+        "frames": 1031
+      }
+    },
+    {
+      "name": "phone: URL updates without reload",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=1"
+    },
+    {
+      "name": "phone: contours toggle on and off",
+      "ok": true
+    },
+    {
+      "name": "phone: returns to true scale",
+      "ok": true,
+      "detail": {
+        "before": 21.604008957599234,
+        "after": 21.736587051287145
+      }
+    },
+    {
+      "name": "desktop water: draining stop 1 brings daylight",
+      "ok": true,
+      "detail": {
+        "mean": 207.9,
+        "sd": 8.8
+      }
+    },
+    {
+      "name": "phone water: toggle refills stop 0 and retitles the card",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=0&water=1"
+    },
+    {
+      "name": "phone water: second press drains it and restores the automatic rule",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=0"
+    },
+    {
+      "name": "phone: profile marker follows the camera",
+      "ok": true
+    },
+    {
+      "name": "phone: inset switches to the plan map",
+      "ok": true
+    },
+    {
+      "name": "phone: detail tier",
+      "ok": true,
+      "detail": {
+        "regional": 256,
+        "tile": 256,
+        "shadow": 512,
+        "shadowLights": 1,
+        "snow": 3200,
+        "pixelRatio": 1.5
+      }
+    },
+    {
+      "name": "desktop water: the choice carries to the next stop",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=2&water=0"
+    },
+    {
+      "name": "desktop water: refills in Free Explore",
+      "ok": true
+    },
+    {
+      "name": "desktop water: drains in Free Explore",
+      "ok": true
+    },
+    {
+      "name": "phone water: stop 0 to stop 1 refills the bay",
+      "ok": true,
+      "detail": {
+        "drain": 0
+      }
+    },
+    {
+      "name": "desktop water: Whole canyon flies to the coastline view, still drained",
+      "ok": true
+    },
+    {
+      "name": "phone water: draining stop 1 brings daylight",
+      "ok": true,
+      "detail": {
+        "mean": 159,
+        "sd": 68.3
+      }
+    },
+    {
+      "name": "phone water: the choice carries to the next stop",
+      "ok": true,
+      "detail": "http://127.0.0.1:51070/?tour=1&stop=2&water=0"
+    },
+    {
+      "name": "phone water: refills in Free Explore",
+      "ok": true
+    },
+    {
+      "name": "phone water: drains in Free Explore",
+      "ok": true
+    },
+    {
+      "name": "phone water: Whole canyon flies to the coastline view, still drained",
+      "ok": true
+    },
+    {
+      "name": "all jobs completed",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "zero console errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "zero uncaught page errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "all jobs completed",
+      "ok": true,
+      "detail": []
+    },
+    {
       "name": "desktop: at least 50 fps everywhere measured",
       "ok": true,
       "detail": {
+        "drainedStop0": {
+          "fps": 165.4,
+          "avgFrameMs": 6.05,
+          "p95FrameMs": 6.4,
+          "samples": 498,
+          "pixelRatio": 1
+        },
+        "diveAndRefill": {
+          "fps": 164.2,
+          "avgFrameMs": 6.09,
+          "p95FrameMs": 6.5,
+          "samples": 600,
+          "pixelRatio": 1
+        },
+        "drainedStop1": {
+          "fps": 165.3,
+          "avgFrameMs": 6.05,
+          "p95FrameMs": 6.3,
+          "samples": 414,
+          "pixelRatio": 1
+        },
         "midwaterStop2": {
           "fps": 165.2,
           "avgFrameMs": 6.05,
@@ -2701,17 +3791,17 @@
           "pixelRatio": 1
         },
         "flight2to3": {
-          "fps": 161.5,
-          "avgFrameMs": 6.19,
-          "p95FrameMs": 6.5,
+          "fps": 165.1,
+          "avgFrameMs": 6.06,
+          "p95FrameMs": 6.4,
           "samples": 600,
           "pixelRatio": 1
         },
         "whaleFallStop9": {
-          "fps": 165.2,
-          "avgFrameMs": 6.05,
-          "p95FrameMs": 6.5,
-          "samples": 497,
+          "fps": 165,
+          "avgFrameMs": 6.06,
+          "p95FrameMs": 6.3,
+          "samples": 498,
           "pixelRatio": 1
         }
       }
@@ -2720,22 +3810,43 @@
       "name": "phone: at least 30 fps everywhere measured",
       "ok": true,
       "detail": {
-        "midwaterStop2": {
-          "fps": 165,
-          "avgFrameMs": 6.06,
+        "drainedStop0": {
+          "fps": 165.2,
+          "avgFrameMs": 6.05,
           "p95FrameMs": 6.5,
+          "samples": 495,
+          "pixelRatio": 1.5
+        },
+        "diveAndRefill": {
+          "fps": 165.1,
+          "avgFrameMs": 6.06,
+          "p95FrameMs": 6.3,
+          "samples": 600,
+          "pixelRatio": 1.5
+        },
+        "drainedStop1": {
+          "fps": 165.2,
+          "avgFrameMs": 6.05,
+          "p95FrameMs": 6.5,
+          "samples": 413,
+          "pixelRatio": 1.5
+        },
+        "midwaterStop2": {
+          "fps": 165.2,
+          "avgFrameMs": 6.05,
+          "p95FrameMs": 6.3,
           "samples": 496,
           "pixelRatio": 1.5
         },
         "flight2to3": {
-          "fps": 162.1,
-          "avgFrameMs": 6.17,
+          "fps": 165,
+          "avgFrameMs": 6.06,
           "p95FrameMs": 6.5,
           "samples": 600,
           "pixelRatio": 1.5
         },
         "whaleFallStop9": {
-          "fps": 165.1,
+          "fps": 165,
           "avgFrameMs": 6.06,
           "p95FrameMs": 6.3,
           "samples": 496,
@@ -2756,16 +3867,16 @@
   ],
   "stops": {
     "desktop stop 0": {
-      "depth": -4300,
+      "depth": -18500,
       "focal": {
         "x": 791,
         "y": 360
       },
       "card": {
         "x": 22,
-        "y": 215,
+        "y": 238,
         "w": 376,
-        "h": 365
+        "h": 342
       },
       "subjects": []
     },
@@ -2773,7 +3884,7 @@
       "depth": 82,
       "focal": {
         "x": 791,
-        "y": 541
+        "y": 540
       },
       "card": {
         "x": 22,
@@ -2784,9 +3895,30 @@
       "subjects": [
         {
           "id": "sediment",
-          "x": 792,
-          "y": 3287,
+          "x": 791,
+          "y": 3284,
           "r": 196
+        }
+      ]
+    },
+    "desktop stop 3": {
+      "depth": 580,
+      "focal": {
+        "x": 790,
+        "y": 450
+      },
+      "card": {
+        "x": 22,
+        "y": 161,
+        "w": 376,
+        "h": 419
+      },
+      "subjects": [
+        {
+          "id": "barreleye",
+          "x": 790,
+          "y": 452,
+          "r": 102
         }
       ]
     },
@@ -2811,32 +3943,11 @@
         }
       ]
     },
-    "desktop stop 3": {
-      "depth": 580,
-      "focal": {
-        "x": 790,
-        "y": 451
-      },
-      "card": {
-        "x": 22,
-        "y": 161,
-        "w": 376,
-        "h": 419
-      },
-      "subjects": [
-        {
-          "id": "barreleye",
-          "x": 790,
-          "y": 453,
-          "r": 102
-        }
-      ]
-    },
     "desktop stop 4": {
       "depth": 750,
       "focal": {
-        "x": 790,
-        "y": 421
+        "x": 791,
+        "y": 420
       },
       "card": {
         "x": 22,
@@ -2847,14 +3958,14 @@
       "subjects": [
         {
           "id": "vampire",
-          "x": 631,
-          "y": 423,
+          "x": 632,
+          "y": 422,
           "r": 103
         },
         {
           "id": "comb",
-          "x": 977,
-          "y": 387,
+          "x": 978,
+          "y": 386,
           "r": 60
         }
       ]
@@ -2862,8 +3973,8 @@
     "desktop stop 5": {
       "depth": 880,
       "focal": {
-        "x": 791,
-        "y": 556
+        "x": 792,
+        "y": 557
       },
       "card": {
         "x": 22,
@@ -2874,30 +3985,9 @@
       "subjects": [
         {
           "id": "clams",
-          "x": 791,
+          "x": 792,
           "y": 558,
           "r": 227
-        }
-      ]
-    },
-    "desktop stop 7": {
-      "depth": 1396,
-      "focal": {
-        "x": 792,
-        "y": 496
-      },
-      "card": {
-        "x": 22,
-        "y": 92,
-        "w": 376,
-        "h": 488
-      },
-      "subjects": [
-        {
-          "id": "octopus",
-          "x": 817,
-          "y": 504,
-          "r": 221
         }
       ]
     },
@@ -2924,7 +4014,28 @@
           "id": "siphonophore",
           "x": 969,
           "y": 337,
-          "r": 76
+          "r": 75
+        }
+      ]
+    },
+    "desktop stop 7": {
+      "depth": 1396,
+      "focal": {
+        "x": 791,
+        "y": 495
+      },
+      "card": {
+        "x": 22,
+        "y": 92,
+        "w": 376,
+        "h": 488
+      },
+      "subjects": [
+        {
+          "id": "octopus",
+          "x": 817,
+          "y": 502,
+          "r": 220
         }
       ]
     },
@@ -2949,30 +4060,16 @@
         },
         {
           "id": "dragonfish",
-          "x": 1082,
-          "y": 356,
+          "x": 1080,
+          "y": 353,
           "r": 90
         }
       ]
     },
-    "phone stop 0": {
-      "depth": -4300,
-      "focal": {
-        "x": 195,
-        "y": 334
-      },
-      "card": {
-        "x": 0,
-        "y": 557,
-        "w": 390,
-        "h": 287
-      },
-      "subjects": []
-    },
     "desktop stop 9": {
       "depth": 2949,
       "focal": {
-        "x": 792,
+        "x": 791,
         "y": 526
       },
       "card": {
@@ -2985,13 +4082,13 @@
         {
           "id": "whalefall",
           "x": 782,
-          "y": 538,
+          "y": 537,
           "r": 282
         },
         {
           "id": "angler",
-          "x": 1017,
-          "y": 415,
+          "x": 1016,
+          "y": 413,
           "r": 65
         }
       ]
@@ -3017,26 +4114,19 @@
         }
       ]
     },
-    "phone stop 3": {
-      "depth": 580,
+    "phone stop 0": {
+      "depth": -52000,
       "focal": {
-        "x": 194,
-        "y": 427
+        "x": 195,
+        "y": 334
       },
       "card": {
         "x": 0,
-        "y": 557,
+        "y": 542,
         "w": 390,
-        "h": 287
+        "h": 302
       },
-      "subjects": [
-        {
-          "id": "barreleye",
-          "x": 194,
-          "y": 429,
-          "r": 85
-        }
-      ]
+      "subjects": []
     },
     "phone stop 2": {
       "depth": 280,
@@ -3056,6 +4146,27 @@
           "x": 195,
           "y": 399,
           "r": 108
+        }
+      ]
+    },
+    "phone stop 3": {
+      "depth": 580,
+      "focal": {
+        "x": 194,
+        "y": 426
+      },
+      "card": {
+        "x": 0,
+        "y": 557,
+        "w": 390,
+        "h": 287
+      },
+      "subjects": [
+        {
+          "id": "barreleye",
+          "x": 194,
+          "y": 428,
+          "r": 85
         }
       ]
     },
@@ -3107,6 +4218,27 @@
         }
       ]
     },
+    "phone stop 7": {
+      "depth": 1395,
+      "focal": {
+        "x": 195,
+        "y": 405
+      },
+      "card": {
+        "x": 0,
+        "y": 557,
+        "w": 390,
+        "h": 287
+      },
+      "subjects": [
+        {
+          "id": "octopus",
+          "x": 208,
+          "y": 406,
+          "r": 112
+        }
+      ]
+    },
     "phone stop 6": {
       "depth": 1085,
       "focal": {
@@ -3123,35 +4255,14 @@
         {
           "id": "coral",
           "x": 177,
-          "y": 424,
+          "y": 423,
           "r": 98
         },
         {
           "id": "siphonophore",
           "x": 162,
-          "y": 264,
+          "y": 263,
           "r": 42
-        }
-      ]
-    },
-    "phone stop 7": {
-      "depth": 1395,
-      "focal": {
-        "x": 196,
-        "y": 405
-      },
-      "card": {
-        "x": 0,
-        "y": 557,
-        "w": 390,
-        "h": 287
-      },
-      "subjects": [
-        {
-          "id": "octopus",
-          "x": 208,
-          "y": 407,
-          "r": 112
         }
       ]
     },
@@ -3212,6 +4323,27 @@
   },
   "performance": {
     "desktop": {
+      "drainedStop0": {
+        "fps": 165.4,
+        "avgFrameMs": 6.05,
+        "p95FrameMs": 6.4,
+        "samples": 498,
+        "pixelRatio": 1
+      },
+      "diveAndRefill": {
+        "fps": 164.2,
+        "avgFrameMs": 6.09,
+        "p95FrameMs": 6.5,
+        "samples": 600,
+        "pixelRatio": 1
+      },
+      "drainedStop1": {
+        "fps": 165.3,
+        "avgFrameMs": 6.05,
+        "p95FrameMs": 6.3,
+        "samples": 414,
+        "pixelRatio": 1
+      },
       "midwaterStop2": {
         "fps": 165.2,
         "avgFrameMs": 6.05,
@@ -3220,37 +4352,58 @@
         "pixelRatio": 1
       },
       "flight2to3": {
-        "fps": 161.5,
-        "avgFrameMs": 6.19,
-        "p95FrameMs": 6.5,
+        "fps": 165.1,
+        "avgFrameMs": 6.06,
+        "p95FrameMs": 6.4,
         "samples": 600,
         "pixelRatio": 1
       },
       "whaleFallStop9": {
-        "fps": 165.2,
-        "avgFrameMs": 6.05,
-        "p95FrameMs": 6.5,
-        "samples": 497,
+        "fps": 165,
+        "avgFrameMs": 6.06,
+        "p95FrameMs": 6.3,
+        "samples": 498,
         "pixelRatio": 1
       }
     },
     "phone": {
-      "midwaterStop2": {
-        "fps": 165,
-        "avgFrameMs": 6.06,
+      "drainedStop0": {
+        "fps": 165.2,
+        "avgFrameMs": 6.05,
         "p95FrameMs": 6.5,
+        "samples": 495,
+        "pixelRatio": 1.5
+      },
+      "diveAndRefill": {
+        "fps": 165.1,
+        "avgFrameMs": 6.06,
+        "p95FrameMs": 6.3,
+        "samples": 600,
+        "pixelRatio": 1.5
+      },
+      "drainedStop1": {
+        "fps": 165.2,
+        "avgFrameMs": 6.05,
+        "p95FrameMs": 6.5,
+        "samples": 413,
+        "pixelRatio": 1.5
+      },
+      "midwaterStop2": {
+        "fps": 165.2,
+        "avgFrameMs": 6.05,
+        "p95FrameMs": 6.3,
         "samples": 496,
         "pixelRatio": 1.5
       },
       "flight2to3": {
-        "fps": 162.1,
-        "avgFrameMs": 6.17,
+        "fps": 165,
+        "avgFrameMs": 6.06,
         "p95FrameMs": 6.5,
         "samples": 600,
         "pixelRatio": 1.5
       },
       "whaleFallStop9": {
-        "fps": 165.1,
+        "fps": 165,
         "avgFrameMs": 6.06,
         "p95FrameMs": 6.3,
         "samples": 496,

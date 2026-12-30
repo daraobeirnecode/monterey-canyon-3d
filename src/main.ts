@@ -8,10 +8,10 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { G, LAMP, makeFog, updateOptics } from './optics';
-import { Dem } from './data';
+import { Dem, sample } from './data';
 import { makeSurfaceMaps } from './textures';
 import { groundMaterial, Terrain } from './terrain';
-import { makeSea, makeSky, makeSnow, Section } from './water';
+import { makeSea, makeSky, makeSnow } from './water';
 import { GLOW, Post } from './post';
 import { build, type Model } from './creatures';
 import { STOPS } from './stops';
@@ -24,6 +24,8 @@ import { ScaleBar } from './scalebar';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), RAD = Math.PI / 180;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
+/** Ease-out for the long dive: covers most of the distance early and settles gently. */
+const plunge = (s: number) => 1 - (Math.exp(4 * (1 - s)) - 1) / (Math.exp(4) - 1);
 const smooth = (t: number) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 
 interface Pose { pos: THREE.Vector3; look: THREE.Vector3; /** point the headlights aim at */ aim: THREE.Vector3; dist: number; lamp: number; /** how far behind the camera the lights hang, metres */ back: number }
@@ -34,7 +36,7 @@ async function start() {
   let reduced = reducedQ.matches;
   const isPhone = () => innerWidth <= 640;
   const light = isPhone() || (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600);
-  const raw = Number(new URLSearchParams(location.search).get('stop') ?? 0), first = Number.isFinite(raw) ? Math.min(9, Math.max(0, Math.round(raw))) : 0;
+  const query = new URLSearchParams(location.search), raw = Number(query.get('stop') ?? 0), first = Number.isFinite(raw) ? Math.min(9, Math.max(0, Math.round(raw))) : 0;
   const dem = await Dem.load(light);
   if (first) await dem.loadTile(first - 1);
 
@@ -47,8 +49,8 @@ async function start() {
 
   // ---- world ----
   const maps = makeSurfaceMaps(renderer, light ? 512 : 1024), terrain = new Terrain(dem, maps);
-  const sea = makeSea(dem, terrain.shared.tRelief), snow = makeSnow(light ? 3200 : 11000), section = new Section(dem, 36.6555, -122.117, 24);
-  scene.add(makeSky(), terrain.group, sea, section.group, snow.mesh);
+  const sea = makeSea(dem), snow = makeSnow(light ? 3200 : 11000);
+  scene.add(makeSky(), terrain.group, sea, snow.mesh);
   const rig = { hemi: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), lamps: [0, 1].map((i) => {
     const l = new THREE.SpotLight(i ? '#e9f3ff' : '#fff1dc', 0, 0, LAMP.angle, LAMP.penumbra, LAMP.decay), s = light ? 512 : 1536;
     l.castShadow = !light || i === 0; l.shadow.mapSize.set(s, s); l.shadow.camera.near = 0.25; l.shadow.camera.far = 60; l.shadow.bias = -0.0012; l.shadow.normalBias = 0.03; l.shadow.radius = light ? 2 : 3.5; return l; }) };
@@ -56,28 +58,54 @@ async function start() {
   const post = new Post(renderer, light);
 
   // ---- stop poses and creatures ----
-  const pace = { dwell: 15, dive: 7, hop: 5.2, pan: 60 };
+  const pace = { dwell: 15, water: 2.6, dive: 9, hop: 5.2, pan: 60 };
   let panT = 0, phone = isPhone(), tall = innerHeight > innerWidth;
   const poses: (Pose | undefined)[] = [], placed = new Map<number, Placed[]>(), frames: { F: THREE.Vector3; R: THREE.Vector3; W: THREE.Vector3 }[] = [];
+  /** Underwater framing per stop, in angles, so the camera can also orbit the subject. air = orbit offset in degrees for the drained view. */
+  const specs: { F: THREE.Vector3; out: THREE.Vector3; dist: number; p: number; q: number; lamp: number; back: number; air?: number }[] = [];
   const ll = (la: number, lo: number, y = 0) => { const [x, z] = dem.toXZ(la, lo); return V(x, y, z); };
   const siteOf = (i: number) => { const s = dem.meta.stops[i - 1], [x, z] = dem.toXZ(s.subject.lat, s.subject.lon); return { s, x, z, out: [s.outDirEN[0], -s.outDirEN[1]] as [number, number] }; };
-  const L2 = section.dir, fl = section.floor;
-  /** Opening view: outside the slice, looking up-canyon, with a slow sway. */
+  /**
+   * Opening view, offshore and high, looking up the canyon to the coast. target: lat, lon. az: compass bearing from the
+   * target to the camera. dist and height in metres. lift: height of the look-at point. bar: where the depth scale stands.
+   */
+  const OPEN = {
+    wide: { target: [36.69, -122.10], az: 243, dist: 60000, height: 18500, lift: -5200, bar: [36.523, -122.197] },
+    tall: { target: [36.69, -122.09], az: 236, dist: 108000, height: 52000, lift: -1000, bar: [36.47, -122.29] },
+  };
   function openPose(): Pose {
-    const sway = reduced ? 0 : Math.sin((panT / pace.pan) * Math.PI * 2) * 5, a = (tall ? -4 : -13) + sway, D = tall ? 17000 : 12600, H = 4300, c = Math.cos(a * RAD), s = Math.sin(a * RAD);
-    const bx = -(L2.x * c - L2.y * s), bz = -(L2.y * c + L2.x * s), pos = V(fl.x + bx * D, H, fl.z + bz * D), look = V(fl.x + (tall ? 0 : 500), (tall ? -1500 : 620) * (dem.ve > 1 ? (tall ? 2 : -0.6) : 1), fl.z); if (dem.ve > 1) { pos.y *= dem.ve; pos.addScaledVector(V(bx, 0, bz), D * 0.75); }
-    return { pos, look, aim: look, dist: D, lamp: 1, back: 1 };
+    const o = tall ? OPEN.tall : OPEN.wide, a = (o.az + (reduced ? 0 : Math.sin((panT / pace.pan) * Math.PI * 2) * 1.5)) * RAD, look = ll(o.target[0], o.target[1], o.lift);
+    return { pos: V(look.x + Math.sin(a) * o.dist, o.height * (dem.ve > 1 ? 1.12 : 1), look.z - Math.cos(a) * o.dist), look, aim: look, dist: o.dist, lamp: 1, back: 1 };
   }
   function prepare(i: number) { // near patch, then the camera pose that depends on it
     if (i === 0) { const p = openPose(); poses[0] = p; frames[0] = { F: p.look, R: V(1), W: V(0, 0, -1) }; return; }
     if (poses[i]) return; const { s, x, z, out } = siteOf(i), v = STOPS[i].view, k = i - 1;
     terrain.makePatch(k, x, z, out, v.pad ? { x, z, r: v.pad } : null);
     const F = V(x, v.h !== undefined ? terrain.ground(x, z, k) + v.h : -s.subject.depth * dem.ve, z); if (v.h === undefined) F.y = Math.max(F.y, terrain.ground(x, z, k) + 1.3);
-    const d = V(out[0], 0, out[1]).applyAxisAngle(UP, v.az * RAD), dist = phone ? v.phoneDist ?? v.dist * 1.25 : v.dist, p = (phone ? v.phonePitch ?? v.pitch : v.pitch) * RAD, q = p - (phone ? v.phoneDrop ?? v.drop : v.drop) * RAD;
-    const pos = F.clone().addScaledVector(d, dist * Math.cos(q)); pos.y -= dist * Math.sin(q); const g = terrain.ground(pos.x, pos.z, k) + Math.min(0.45, 0.2 + dist * 0.08); if (pos.y < g) pos.y = g;
-    const look = pos.clone().addScaledVector(d, -Math.cos(p) * dist); look.y += Math.sin(p) * dist;
-    const W = V(-d.x, 0, -d.z), R = V(-W.z, 0, W.x); poses[i] = { pos, look, aim: F.clone().lerp(look, 0.35), dist, lamp: v.lamp ?? 1, back: v.h === undefined ? 3.2 : 0.35 }; frames[i] = { F, R, W };
+    const d = V(out[0], 0, out[1]).applyAxisAngle(UP, v.az * RAD); const dist = phone ? v.phoneDist ?? v.dist * 1.25 : v.dist, p = (phone ? v.phonePitch ?? v.pitch : v.pitch) * RAD, q = p - (phone ? v.phoneDrop ?? v.drop : v.drop) * RAD;
+    const W = V(-d.x, 0, -d.z), R = V(-W.z, 0, W.x); frames[i] = { F, R, W }; specs[i] = { F, out: d, dist, p, q, lamp: v.lamp ?? 1, back: v.h === undefined ? 3.2 : 0.35 }; poses[i] = poseAt(i, 0, 0);
   }
+  /** Pose orbited by `turn` degrees around the subject. k = 0 is the underwater framing, 1 the slightly wider one used in air. */
+  function poseAt(i: number, turn: number, k: number): Pose {
+    const s = specs[i], d = s.out.clone().applyAxisAngle(UP, turn * RAD), dist = s.dist * (1 + 0.35 * k), p = s.p + (6 * RAD - s.p) * k, q = p - (s.p - s.q);
+    const pos = s.F.clone().addScaledVector(d, dist * Math.cos(q)); pos.y -= dist * Math.sin(q); const g = terrain.ground(pos.x, pos.z, i - 1) + Math.min(0.45, 0.2 + dist * 0.08); if (pos.y < g) pos.y = g;
+    const flat = Math.hypot(pos.x - s.F.x, pos.z - s.F.z), tilt = p + (Math.atan2(s.F.y - pos.y, flat) + s.p - s.q + 3 * RAD - p) * k; // in air the subject keeps its height in the frame
+    const look = pos.clone().addScaledVector(d, -Math.cos(tilt) * dist); look.y += Math.sin(tilt) * dist;
+    return { pos, look, aim: s.F.clone().lerp(look, 0.35), dist, lamp: s.lamp, back: s.back };
+  }
+  const offAxis = (t: THREE.Vector3, pos: THREE.Vector3, out: THREE.Vector3) => V(t.x - pos.x, 0, t.z - pos.z).angleTo(out.clone().negate()) / RAD;
+  /** With the water gone, swing around the subject to look along the canyon: far view and high walls, animals still in sight. */
+  function airTurn(i: number): number {
+    const s = specs[i]; if (s.air !== undefined) return s.air; let best = 0, top = -1; const targets = creaturesOf(i).filter((p) => p.name).map(modelFocus);
+    for (const turn of [0, 35, -35, 50, -50, 65, -65, 80, -80, 95, -95, 110, -110]) {
+      const { pos } = poseAt(i, turn, 1), d = s.out.clone().applyAxisAngle(UP, turn * RAD); if (![s.F, ...targets].every((t) => clearLine(pos, t, i - 1) && offAxis(t, pos, d) < (tall ? 13 : 24))) continue; let score = 0;
+      for (let a = -24; a <= 24; a += 8) { const r = d.clone().negate().applyAxisAngle(UP, a * RAD); let reach = 6000, sky = 0; for (let t = 4; t < 6000; t *= 1.09) { const an = Math.atan2(terrain.ground(pos.x + r.x * t, pos.z + r.z * t, i - 1) - pos.y, t) / RAD; if (an > 5 && reach === 6000) reach = t; sky = Math.max(sky, an); } score += Math.log(reach / 4) / 7.3 + Math.min(sky, 22) / 30; }
+      if (targets.length > 1 && targets[0].clone().sub(pos).angleTo(targets[1].clone().sub(pos)) < 12 * RAD) score -= 3;
+      if (score > top) { top = score; best = turn; }
+    }
+    return (s.air = best);
+  }
+  const posed = (i: number, k: number) => (k <= 0 ? poseAt(i, 0, 0) : poseAt(i, airTurn(i) * k, k));
   const propMats = new Map<number, THREE.Material>();
   function creaturesOf(i: number): Placed[] {
     let list = placed.get(i); if (list) return list; prepare(i); const k = i - 1;
@@ -101,21 +129,39 @@ async function start() {
     placed.forEach((l) => l.forEach((p) => freeGroup(p.group))); placed.clear(); poses.length = 0; frames.length = 0; labels.filter((l) => l.stop > 0).forEach((l) => l.el.remove()); labels = labels.filter((l) => l.stop === 0);
   }
 
+  const modelFocus = (p: Placed) => p.group.localToWorld(p.model.focus.clone());
+  const clearLine = (a: THREE.Vector3, b: THREE.Vector3, k = terrain.active) => { for (let i = 1; i < 40; i++) { const q = V().lerpVectors(a, b, i / 41); if (q.y < terrain.ground(q.x, q.z, k) - 0.03) return false; } return true; };
+
   // ---- labels ----
   const labelRoot = document.querySelector<HTMLElement>('#labels')!;
   interface Label { el: HTMLElement; at: () => THREE.Vector3; stop: number; id?: string }
   let labels: Label[] = [];
   const addLabel = (text: string, cls: string, stop: number, at: () => THREE.Vector3) => { const el = document.createElement('div'); el.className = `lb ${cls}`; el.innerHTML = `<span>${text}</span>`; labelRoot.append(el); labels.push({ el, at, stop }); };
-  for (const [n, la, lo, h] of [['Santa Cruz', 36.965, -122.02, 60], ['Moss Landing', 36.804, -121.785, 40], ['Monterey', 36.598, -121.89, 80]] as const) addLabel(n, '', 0, () => ll(la, lo, h * dem.ve));
+  for (const [n, la, lo, h] of [['Santa Cruz', 36.962, -122.02, 20], ['Moss Landing', 36.804, -121.788, 10], ['Monterey', 36.603, -121.893, 20]] as const) addLabel(n, '', 0, () => ll(la, lo, h * dem.ve));
+  for (const [n, la, lo] of [['Soquel Canyon', 36.86, -121.945], ['Carmel Canyon', 36.53, -122.03], ['Monterey Canyon', 36.645, -122.20], ['Deep fan', 36.60, -122.42]] as const) addLabel(n, 'sea', 0, () => { const [x, z] = dem.toXZ(la, lo); return V(x, dem.groundY(x, z), z); });
   const tmp = V();
   function ensureCreatureLabels(i: number) {
     if (labels.some((l) => l.stop === i)) return;
     for (const p of creaturesOf(i)) if (p.name) addLabel(p.name, 'life', i, () => tmp.set(p.model.focus.x, p.model.labelY, p.model.focus.z).multiplyScalar(p.group.scale.x).applyAxisAngle(UP, p.group.rotation.y).add(p.group.position));
   }
-  const bar = new ScaleBar(labelRoot, -fl.elev);
+  const bar = new ScaleBar(labelRoot);
 
   // ---- state ----
-  let stop = 0, playing = false, exploring = false, drainOn = false, drain = 0, dwell = 0, time = 0, manual = false, transit = 0, contours = 0, contourT = 0, goToken = 0;
+  let stop = 0, playing = false, exploring = false, dwell = 0, time = 0, manual = false, transit = 0, contours = 0, contourT = 0, goToken = 0;
+  /**
+   * Water rule. Each stop has a default: stop 0 is drained, stops 1 to 9 have water. `waterPref` is null while the
+   * defaults apply. The first press of the Water toggle (or ?water=0 / ?water=1) overrides them, and the choice then
+   * holds on every stop and in Free Explore until the toggle is pressed again. A press that brings the current stop
+   * back to its own default clears the override, so the automatic drain and refill resume.
+   */
+  let waterPref: boolean | null = null;
+  const waterDefault = (i: number) => i !== 0, waterOn = () => waterPref ?? waterDefault(stop), choose = (on: boolean) => { waterPref = on === waterDefault(stop) ? null : on; };
+  /** drain runs from 0 (sea level at 0 m) to 1 (sea level below the deepest seafloor on the map). */
+  let drain = 0, tide: { from: number; to: number; t: number; dur: number } | null = null;
+  const seaFloor = dem.far.z.reduce((a, b) => Math.min(a, b), dem.meta.minElevation) - 30, seaLevel = () => (drain < 0.96 ? ((dem.meta.minElevation - 30) * drain) / 0.96 : dem.meta.minElevation - 30 + ((seaFloor - dem.meta.minElevation + 30) * (drain - 0.96)) / 0.04) * dem.ve;
+  function setWater(dur: number, delay = 0) {
+    const to = waterOn() ? 0 : 1; ui.water(!to, stop); if (dur <= 0 || reduced) { drain = to; tide = null; } else if (to !== (tide ? tide.to : drain)) tide = { from: drain, to, t: -delay, dur };
+  }
   interface Flight { path: THREE.Vector3[]; q0: THREE.Quaternion; qm: THREE.Quaternion | null; q1: THREE.Quaternion; t: number; dur: number; from: number; to: number; end: () => void }
   let flight: Flight | null = null;
   const look = V(), aim = V(), shift = { x: 0, y: 0 }; let focus = 3, lampK = 1, back = 1.5;
@@ -125,7 +171,7 @@ async function start() {
   const act = {
     go: (i: number) => { void goTo(i); }, next: () => { if (!exploring && stop < 9) void goTo(stop + 1); }, prev: () => { if (!exploring && stop > 0) void goTo(stop - 1); },
     play: () => { if (exploring) return; if (!playing && stop === 9 && !flight) void goTo(0); setPlaying(!playing); },
-    explore: (on: boolean) => { if (on !== exploring) setExplore(on); }, drain: () => setDrain(!drainOn),
+    explore: (on: boolean) => { if (on !== exploring) setExplore(on); }, water: () => { choose(!waterOn()); setWater(pace.water); setUrl(); }, overview: () => overview(),
     scale: (ve: number) => setScale(ve), contours: (on: boolean) => { contourT = on ? 1 : 0; if (reduced) contours = contourT; },
   };
   await Promise.all(['600 14px', '500 21px'].map((f) => document.fonts.load(`${f} "Barlow Semi Condensed"`))).catch(() => {});
@@ -133,7 +179,7 @@ async function start() {
   const mini = new Minimap(document.querySelector('#mini')!, dem, pick), profile = new Profile(document.querySelector('#profile')!, dem, pick);
 
   function setPlaying(p: boolean) { playing = p; dwell = 0; ui.playing(p); ui.progress(0); }
-  function setUrl() { const u = new URL(location.href); u.searchParams.set('tour', '1'); u.searchParams.set('stop', String(stop)); if (u.href !== location.href) history.replaceState(null, '', u); }
+  function setUrl() { const u = new URL(location.href); u.searchParams.set('tour', '1'); u.searchParams.set('stop', String(stop)); if (waterPref === null) u.searchParams.delete('water'); else u.searchParams.set('water', waterPref ? '1' : '0'); if (u.href !== location.href) history.replaceState(null, '', u); }
   const qLook = (from: THREE.Vector3, to: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(from, to, UP));
 
   function flyPath(a: THREE.Vector3, b: THREE.Vector3, from: number, to: number): THREE.Vector3[] {
@@ -142,9 +188,9 @@ async function start() {
     const T = (f: number) => { const k = Math.min(tw.length - 1.001, Math.max(0, f)), j = k | 0; return [tw[j].x + (tw[j + 1].x - tw[j].x) * (k - j), tw[j].z + (tw[j + 1].z - tw[j].z) * (k - j)]; };
     const [ax, az] = T(ia), [bx, bz] = T(ib);
     for (let i = 0; i <= N; i++) {
-      const s = i / N, p = V();
+      const s = from === 0 ? plunge(i / N) : to === 0 ? 1 - plunge(1 - i / N) : i / N, p = V();
       if (axis) { const [x, z] = T(ia + (ib - ia) * s); p.set(x + (a.x - ax) * (1 - s) ** 3 + (b.x - bx) * s ** 3, 0, z + (a.z - az) * (1 - s) ** 3 + (b.z - bz) * s ** 3); } else p.lerpVectors(a, b, s);
-      const v = from === 0 ? s ** 1.7 : to === 0 ? 1 - (1 - s) ** 1.7 : s; p.y = a.y + (b.y - a.y) * v; out.push(p);
+      p.y = a.y + (b.y - a.y) * s; out.push(p);
     }
     for (let k = 0; k < 24; k++) for (let i = 1; i < N; i++) {
       const e = Math.min(i, N - i) / 16, c = (from === 0 || to === 0 ? 12 : 70) * Math.min(1, e * e) + 1, p = out[i]; if (k) p.y = (out[i - 1].y + 2 * p.y + out[i + 1].y) / 4;
@@ -159,14 +205,16 @@ async function start() {
     if (i === stop && !instant && !flight && poses[i] && camera.position.distanceTo(poses[i]!.pos) < 2) return;
     const from = stop; stop = i; dwell = 0; ui.progress(0); ui.showStop(i); setUrl(); loading = true;
     if (i > 0 && !dem.tiles[i - 1]) { await dem.loadTile(i - 1); if (token !== goToken) return; }
-    loading = false; if (i === 0) { panT = 0; poses[0] = undefined; } prepare(i); ensureCreatureLabels(i); const target = poses[i]!;
+    loading = false; if (i === 0) { panT = 0; poses[0] = undefined; } prepare(i); ensureCreatureLabels(i); if (i) poses[i] = posed(i, waterOn() ? 0 : 1); const target = poses[i]!;
     const arrive = () => { look.copy(target.look); aim.copy(target.aim); focus = target.dist; lampK = target.lamp; back = target.back; camera.position.copy(target.pos); camera.lookAt(look); };
-    if (instant || reduced) { flight = null; transit = 0; arrive(); terrain.setTile(i - 1, 1); showCreatures(i, -1); return; }
+    if (instant || reduced) { setWater(0); flight = null; transit = 0; arrive(); terrain.setTile(i - 1, 1); showCreatures(i, -1); return; }
     creaturesOf(i); showCreatures(i, from);
     const path = flyPath(camera.position.clone(), target.pos, from, i), q1 = qLook(target.pos, target.look); let qm: THREE.Quaternion | null = null;
     if (i > from && from > 0) { const p = path[50], n = path[92]; qm = qLook(p, V(n.x, p.y + (n.y - p.y) * 0.9, n.z)); }
-    else if (from === 0) { const p = path[60], n = path[112]; qm = qLook(p, V(n.x, Math.min(n.y, -400), n.z)); }
+    else if (from === 0) qm = qLook(camera.position, target.pos); // nose down along the dive
     flight = { path, q0: camera.quaternion.clone(), qm, q1, t: 0, dur: from === 0 || i === 0 ? pace.dive : pace.hop * Math.min(1.7, 1 + Math.max(0, Math.abs(i - from) - 1) * 0.14), from, to: i, end: arrive };
+    // Leaving the surface, the sea rises under the camera before it dives. Coming back, it drains once the camera is out.
+    if (from === 0) setWater(flight.dur * 0.46); else if (i === 0) setWater(flight.dur * 0.55, flight.dur * 0.25); else setWater(pace.water);
     if (i < 9) void dem.loadTile(i);
   }
   let loading = false;
@@ -179,23 +227,24 @@ async function start() {
     else void goTo(stop, true);
   }
   function setExplore(on: boolean, to = stop) {
-    exploring = on; setPlaying(false); ui.explore(on); ui.drained(false); resizeShift();
+    exploring = on; setPlaying(false); ui.explore(on); resizeShift();
     if (on) { if (flight) { flight.end(); flight = null; terrain.setTile(stop - 1, 1); } controls.target.copy(stop ? aim : look); controls.enabled = true; controls.update(); }
-    else { controls.enabled = false; if (drainOn) { drainOn = false; if (reduced) drain = 0; } void goTo(to, reduced); }
+    else { controls.enabled = false; camTo = null; void goTo(to, reduced); }
   }
-  let drainFrom: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null, drainTo: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null, drainT = 1;
-  function setDrain(on: boolean) {
-    if (!exploring) return; drainOn = on; ui.drained(on); drainT = 0; drainFrom = { pos: camera.position.clone(), look: controls.target.clone() }; const p = poses[stop]!;
-    drainTo = on ? (phone ? { pos: V(-31000, 46000, 50000), look: V(-3000, -1500, 3000) } : { pos: V(-24000, 21000, 36000), look: V(3500, -1500, 1500) }) : { pos: p.pos.clone(), look: stop ? p.aim.clone() : p.look.clone() };
-    if (reduced) { drain = on ? 1 : 0; camera.position.copy(drainTo.pos); controls.target.copy(drainTo.look); drainTo = null; }
+  type View = { pos: THREE.Vector3; look: THREE.Vector3 }; let camFrom: View | null = null, camTo: View | null = null, camT = 1;
+  /** Free Explore: fly out to the coastline view. The water stays as it is. */
+  function overview() {
+    if (!exploring) return; const o = openPose(); camT = 0; camFrom = { pos: camera.position.clone(), look: controls.target.clone() }; camTo = { pos: o.pos, look: o.look };
+    if (reduced) { camera.position.copy(camTo.pos); controls.target.copy(camTo.look); camTo = null; }
   }
 
   // ---- layout ----
-  let sx = 0, sy = 0;
+  let sx = 0, sy = 0, cardY = innerHeight, panels: DOMRect[] = [];
   function resizeShift() {
     const w = innerWidth, h = innerHeight; sx = sy = 0;
-    if (!exploring) { if (w <= 640) { const c = document.querySelector('#card')!.getBoundingClientRect(); sy = Math.min(0.24, (document.querySelector('#card.open') ? 0.37 : clamp01((h - c.top) / h)) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
+    if (!exploring) { if (w <= 640) { const c = document.querySelector('#card')!.getBoundingClientRect(); cardY = c.top; sy = Math.min(0.24, (document.querySelector('#card.open') ? 0.37 : clamp01((h - c.top) / h)) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
   }
+  const measure = () => { panels = ['#card', '#gauge', '.read', '#map .frame', '#bar', '.tools'].map((q) => document.querySelector(q)!.getBoundingClientRect()).filter((b) => b.width); };
   let ratio = Math.min(devicePixelRatio, light ? 1.5 : 1.75);
   function resize() {
     const w = innerWidth, h = innerHeight, t = h > w;
@@ -214,8 +263,8 @@ async function start() {
   function step(dt: number) {
     if (!reduced) time += dt; G.uTime.value = time % 5000; swim.value = time; let speed = 0;
     if (flight) {
-      const f = flight; f.t = Math.min(1, f.t + dt / f.dur); const e = ease(f.t), k = Math.min(118.999, e * 120), j = k | 0; at.copy(camera.position); camera.position.lerpVectors(f.path[j], f.path[j + 1], e * 120 - j); speed = at.distanceTo(camera.position) / Math.max(dt, 1e-3);
-      const s = smooth(e), qa = f.q0.clone(); if (f.qm) { qa.slerp(f.qm, smooth(e * 1.6)); qa.slerp(f.q1, smooth((e - 0.55) / 0.45)); } else qa.slerp(f.q1, s); camera.quaternion.copy(qa);
+      const f = flight; f.t = Math.min(1, f.t + dt / f.dur); const e = ease(f.from === 0 ? clamp01((f.t - 0.14) / 0.86) : f.t) /* the dive waits while the canyon fills */, k = Math.min(118.999, e * 120), j = k | 0; at.copy(camera.position); camera.position.lerpVectors(f.path[j], f.path[j + 1], e * 120 - j); speed = at.distanceTo(camera.position) / Math.max(dt, 1e-3);
+      const s = smooth(e), qa = f.q0.clone(); if (f.qm) { qa.slerp(f.qm, smooth(e * 1.6)); qa.slerp(f.q1, smooth(f.from ? (e - 0.55) / 0.45 : (e - 0.88) / 0.12)); } else qa.slerp(f.q1, f.to ? s : smooth(e * 2.2)); camera.quaternion.copy(qa);
       const deep = f.from > 0 && f.to > 0 ? 1 : 0; transit = deep * smooth(e / 0.12) * smooth((1 - e) / 0.10);
       // Swap terrain detail in flight: out on departure, in on approach.
       if (f.from > 0 && e < 0.45) terrain.setTile(f.from - 1, e < 0.012 ? 1 : Math.min(0.998, 1 - smooth((e - 0.05) / 0.38)));
@@ -223,11 +272,12 @@ async function start() {
       const T = poses[f.to]!; focus += (T.dist - focus) * smooth(e); lampK += (T.lamp - lampK) * smooth(e); back += (T.back - back) * smooth(e);
       if (f.t >= 1) { f.end(); terrain.setTile(f.to - 1, 1); showCreatures(f.to, -1); flight = null; transit = 0; }
     } else if (exploring) {
-      if (drainTo && drainFrom) { drainT = Math.min(1, drainT + dt / 3.4); const s = ease(drainT); camera.position.lerpVectors(drainFrom.pos, drainTo.pos, s); controls.target.lerpVectors(drainFrom.look, drainTo.look, s); if (drainT >= 1) drainTo = null; }
+      if (camTo && camFrom) { camT = Math.min(1, camT + dt / 4); const s = 1 - plunge(1 - ease(camT)); camera.position.lerpVectors(camFrom.pos, camTo.pos, s); controls.target.lerpVectors(camFrom.look, camTo.look, s); if (camT >= 1) camTo = null; }
       controls.update(); const g = terrain.ground(camera.position.x, camera.position.z) + 0.3; if (camera.position.y < g) camera.position.y = g; focus = camera.position.distanceTo(controls.target); transit = clamp01((focus - 40) / 500);
       camera.position.x = Math.min(dem.x1 + 30000, Math.max(dem.x0 - 30000, camera.position.x)); camera.position.z = Math.min(dem.z1 + 40000, Math.max(dem.z0 - 30000, camera.position.z));
     } else if (poses[stop] && !loading) {
       if (!stop) { if (!reduced) panT += dt; poses[0] = openPose(); }
+      if (stop) poses[stop] = posed(stop, drain);
       const p = poses[stop]!; camera.position.copy(p.pos); look.copy(p.look); aim.copy(p.aim); focus = p.dist;
       if (!reduced && stop) { // a neutrally buoyant vehicle holding station
         const a = 0.010 * Math.min(3, p.dist) + 0.004; camera.position.x += Math.sin(time * 0.37) * a; camera.position.y += (Math.sin(time * 0.53) * 0.7 + Math.sin(time * 1.13) * 0.2) * a; camera.position.z += Math.sin(time * 0.29 + 1) * a - Math.sin(1) * a;
@@ -235,16 +285,17 @@ async function start() {
       camera.lookAt(look);
       if (playing) { dwell += dt; ui.progress(clamp01(dwell / pace.dwell)); if (dwell >= pace.dwell) { if (stop < 9) void goTo(stop + 1); else setPlaying(false); } }
     }
-    drain += ((drainOn ? 1 : 0) - drain) * (reduced ? 1 : Math.min(1, dt * 2.6)); if (Math.abs(drain - +drainOn) < 0.004) drain = +drainOn;
+    if (tide) { tide.t += dt; const s = clamp01(tide.t / tide.dur); drain = tide.from + (tide.to - tide.from) * smooth(s); if (s >= 1) { drain = tide.to; tide = null; } }
+    G.uSea.value = seaLevel();
     contours += (contourT - contours) * (reduced ? 1 : Math.min(1, dt * 6)); G.uContour.value = contours;
     const kS = reduced ? 1 : Math.min(1, dt * 5); if (Math.abs(shift.x - sx) + Math.abs(shift.y - sy) > 1e-5) { shift.x += (sx - shift.x) * kS; shift.y += (sy - shift.y) * kS; }
-    const y = camera.position.y, above = y > 0 || drain > 0.5, open = smooth((y - 5) / 400), hi = Math.max(y, focus * 0.4);
-    camera.fov = THREE.MathUtils.lerp(tall ? 56 : 46, tall ? 46 : 38, exploring ? 0 : open); camera.near = above ? Math.max(0.5, hi * 0.02) : 0.05; camera.far = above ? 260000 : transit > 0.01 ? 30000 : 5000; applyShift(); camera.updateMatrixWorld();
+    const y = camera.position.y, sea0 = G.uSea.value, above = y > sea0 || drain === 1, open = smooth((y - 5) / 400), clear = y - terrain.ground(camera.position.x, camera.position.z);
+    camera.fov = THREE.MathUtils.lerp(tall ? 56 : 46, tall ? 46 : 38, open) + (above ? 12 * drain * (1 - open) : 0); camera.near = above ? Math.max(0.05, Math.min(0.5, focus * 0.2), Math.min(clear, Math.max(y, focus * 0.4)) * 0.02) : 0.05; camera.far = above ? 260000 : transit > 0.01 ? 30000 : 5000; applyShift(); camera.updateMatrixWorld();
 
-    const depth = -y / dem.ve; G.uCamY.value = y; terrain.axis.visible = drain > 0.5;
+    const depth = -y / dem.ve; G.uCamY.value = y; terrain.axis.visible = above && drain === 1 && contours > 0.5; terrain.setShore(above ? drain : 0);
     if (exploring) back = 0.8 + Math.min(1.2, focus * 0.35); const wide = 0.34 + Math.min(1.1, focus * 0.25) + Math.max(0, back - 2) * 1.15, reach = Math.min(9, focus) + back;
-    updateOptics(Math.max(depth, above ? -1e9 : 0.01), drain, transit, 3.3 * lampK * Math.pow(reach, LAMP.decay) * (1 - transit * 0.6), rig);
-    G.uVolK.value = Math.min(1, 3.2 / reach) * (back > 2 ? 0.42 : 1) * (1 - transit * 0.95); section.update(camera.position, drain); sea.visible = drain < 0.4;
+    updateOptics(Math.max(0.01, (sea0 - y) / dem.ve), Math.max(0, depth), above, drain, transit, 3.3 * lampK * Math.pow(reach, LAMP.decay) * (1 - transit * 0.6), rig);
+    G.uVolK.value = Math.min(1, 3.2 / reach) * (back > 2 ? 0.42 : 1) * (1 - transit * 0.95); sea.visible = drain < 1;
     camera.getWorldDirection(fw); side.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
     if (flight) dir.copy(fw).lerp(at.subVectors(poses[flight.to]!.aim, poses[flight.to]!.pos).normalize(), smooth((flight.t - 0.8) / 0.2)).normalize(); else dir.subVectors(exploring ? controls.target : aim, camera.position).normalize();
     rig.lamps.forEach((l, i) => {
@@ -253,13 +304,15 @@ async function start() {
     });
     renderer.shadowMap.autoUpdate = !above && (!light || frame % 2 === 0 || !!flight); snow.mesh.visible = !above; snow.uFade.value = Math.max(0.15, 1 - speed / 260) * (1 - transit * 0.7); snow.uPx.value = (innerHeight * ratio) / (2 * Math.tan((camera.fov * RAD) / 2));
 
-    let glow = false; placed.forEach((list) => list.forEach((p) => { if (!p.group.visible) return; if (!reduced || frame < 3) p.model.update(time); glow ||= p.model.glows; }));
+    let glow = false; placed.forEach((list) => list.forEach((p) => { if (!p.group.visible) return; if (p.id === 'sediment') p.model.root.visible = drain < 0.5; /* no current without water */ if (!reduced || frame < 3) p.model.update(time); glow ||= p.model.glows; }));
+    const hideAt = (x: number, w: number, y: number) => panels.some((b) => x + w > b.left && x - w < b.right && y > b.top && y - 26 < b.bottom);
+    const cardTop = innerWidth <= 640 && !exploring ? cardY : innerHeight;
     for (const l of labels) {
-      const p = project(l.at()), on = l.stop === stop && !loading && !drainOn && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && !(stop === 0 && innerWidth <= 640 && p.y < 205); l.el.style.opacity = on ? '1' : '0';
-      if (on) { const hw = l.el.firstElementChild!.clientWidth / 2 + 8, x = Math.min(innerWidth - hw, Math.max(hw, p.x)); l.el.style.transform = `translate(${x.toFixed(1)}px,${Math.max(p.y, innerWidth > 640 ? 96 : x + hw > innerWidth * 0.48 ? 222 : 168).toFixed(1)}px)`; }
+      const p = project(l.at()), on = l.stop === stop && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && !(stop === 0 && innerWidth <= 640 && (p.y < 205 || p.y > cardTop - 6)) && !(l.el.classList.contains('sea') && hideAt(p.x, l.el.firstElementChild!.clientWidth / 2, p.y)); l.el.style.opacity = on ? '1' : '0';
+      if (on) { const hw = l.el.firstElementChild!.clientWidth / 2 + 8, x = Math.min(innerWidth - hw, Math.max(hw, p.x)); l.el.style.transform = `translate(${x.toFixed(1)}px,${Math.max(p.y, innerWidth > 640 ? 96 : !stop ? 236 : x + hw > innerWidth * 0.48 ? 222 : 168).toFixed(1)}px)`; }
     }
-    const tx = -L2.y, tz = L2.x, off0 = tall ? 0 : 0; bar.draw(stop === 0 && !flight && !drainOn && above && section.group.visible, innerWidth, innerHeight, (d, o) => project(at.set(fl.x + tx * (o + off0), -d * dem.ve, fl.z + tz * (o + off0))));
-    ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
+    { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); bar.draw(stop === 0 && !flight && y > 1500, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); }
+    ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; if (!stop) measure(); mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
     renderer.info.reset(); post.render(scene, camera, glow && !above, reduced ? 0.37 : (frame * 0.618) % 1); frame++;
   }
   function loop(now: number) {
@@ -270,13 +323,13 @@ async function start() {
   }
 
   // ---- test and capture hooks ----
-  const modelFocus = (p: Placed) => p.group.localToWorld(p.model.focus.clone());
-  const clearLine = (a: THREE.Vector3, b: THREE.Vector3) => { for (let i = 1; i < 40; i++) { const q = V().lerpVectors(a, b, i / 41); if (q.y < terrain.ground(q.x, q.z) - 0.03) return false; } return true; };
   (window as unknown as Record<string, unknown>).__MONTEREY_DEBUG__ = {
-    get cameraDepth() { return -camera.position.y / dem.ve; }, get stopIndex() { return stop; }, get settled() { return !flight && !loading; }, get playing() { return playing; }, get exploring() { return exploring; }, get reduced() { return reduced; }, get drain() { return drain; }, get exaggeration() { return dem.ve; }, get contours() { return contours; },
+    get cameraDepth() { return -camera.position.y / dem.ve; }, get stopIndex() { return stop; }, get settled() { return !flight && !loading; }, get playing() { return playing; }, get exploring() { return exploring; }, get reduced() { return reduced; }, get drain() { return drain; }, get waterOn() { return waterOn(); }, get waterPref() { return waterPref; }, get above() { return G.uAbove.value > 0.5; }, get seaLevel() { return G.uSea.value / dem.ve; }, OPEN, get exaggeration() { return dem.ve; }, get contours() { return contours; },
     get pitch() { camera.getWorldDirection(fw); return Math.asin(fw.y) / RAD; }, get position() { return camera.position.toArray(); },
     /** Elevation angle of the wall skyline ahead of the camera, true metres. */
     get wallAngle() { camera.getWorldDirection(fw); const l = Math.hypot(fw.x, fw.z); let m = -90; for (let d = 5; d < 1500; d *= 1.12) m = Math.max(m, Math.atan2(terrain.ground(camera.position.x + (fw.x / l) * d, camera.position.z + (fw.z / l) * d) - camera.position.y, d) / RAD); return m; },
+    /** Lat, lon and depth of the seafloor under a screen point. */ pick(sx: number, sy: number) { const o = camera.position, d = V(sx * 2 - 1, 1 - sy * 2, 0.5).unproject(camera).sub(o).normalize(); let t = 0; for (; t < 3e5; t += 100) if (o.y + d.y * t < dem.groundY(o.x + d.x * t, o.z + d.z * t)) break; const x = o.x + d.x * t, z = o.z + d.z * t, p = dem.meta.projection; return [+(p.lat0 - z / p.metersPerDegreeLat).toFixed(3), +(p.lon0 + x / p.metersPerDegreeLon).toFixed(3), Math.round(-dem.baseElev(x, z)), Math.round(t)]; },
+    get scaleBar() { return bar.box; }, get scalePole() { return bar.pole; }, get coast() { return ([[36.962, -122.02], [36.804, -121.788], [36.603, -121.893]] as const).map(([a, b]) => project(ll(a, b))); }, /** Screen positions along the canyon axis, head to fan. */ get axis() { return dem.thalweg.filter((_, i) => i % 40 === 0).map((p) => project(V(p.x, p.elev * dem.ve, p.z))); },
     get focalPoint() { const p = project(stop && frames[stop] ? frames[stop].F : look); return { x: p.x, y: p.y }; },
     get subjects() { return (placed.get(stop) ?? []).map((p) => { const f = modelFocus(p), c = project(f), r = p.model.radius * p.group.scale.x, u = V().setFromMatrixColumn(camera.matrixWorld, 1), e = project(f.clone().addScaledVector(u, r)); return { id: p.id, x: c.x, y: c.y, r: Math.hypot(e.x - c.x, e.y - c.y), lineOfSight: clearLine(camera.position, f), depth: -f.y / dem.ve }; }); },
     get labels() { return labels.filter((l) => l.stop === stop && l.el.style.opacity === '1').map((l) => { const b = l.el.firstElementChild!.getBoundingClientRect(); return { text: l.el.textContent, x: b.x, y: b.y, w: b.width, h: b.height }; }); },
@@ -292,11 +345,12 @@ async function start() {
   // ---- go ----
   document.querySelector('#card')!.addEventListener('click', () => requestAnimationFrame(resizeShift));
   await document.fonts.ready.catch(() => {}); stop = first; G.uVE.value = dem.ve;
+  const wq = query.get('water'); if (wq === '0' || wq === '1') choose(wq === '1');
   await goTo(first, true); resize(); step(0); step(0);
-  document.querySelector('#veil')!.classList.add('off'); document.body.dataset.ready = '1'; requestAnimationFrame((t) => { last = t; loop(t); });
+  document.querySelector('#veil')!.classList.add('off'); document.body.dataset.ready = '1'; requestAnimationFrame((t) => { last = t; loop(t); }); void post.precompile(terrain.group, camera, scene);
   // Build the neighbouring stops while idle so flights start without a hitch.
   const idle = (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))) as (f: () => void) => void; let warmed = -1;
-  const warm = async () => { const i = stop + 1; if (!flight && !loading && i !== warmed && i <= 9 && !exploring) { warmed = i; await dem.loadTile(i - 1); idle(() => { if (!flight && !loading && !placed.has(i)) { creaturesOf(i).forEach((p) => (p.group.visible = i === stop)); } }); } setTimeout(() => idle(() => void warm()), 700); }; setTimeout(() => void warm(), 300);
+  const warm = async () => { const i = stop + 1; if (!flight && !loading && i !== warmed && i <= 9 && !exploring) { warmed = i; await dem.loadTile(i - 1); idle(() => { if (!flight && !loading && !placed.has(i)) { const list = creaturesOf(i); list.forEach((p) => { p.group.visible = i === stop; void post.precompile(p.group, camera, scene); }); idle(() => { if (flight) return; terrain.prebuild(i - 1); void post.precompile(terrain.group, camera, scene); }); } }); } setTimeout(() => idle(() => void warm()), 700); }; setTimeout(() => void warm(), 300);
 }
 
 start().catch((e) => {
