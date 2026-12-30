@@ -103,10 +103,11 @@ export class Dem {
     const d = Math.max(Math.abs(x - t.cx), Math.abs(z - t.cz)) / t.half, k = Math.min(1, Math.max(0, (0.98 - d) / 0.22));
     return k * k * (3 - 2 * k);
   }
+  /** Tile elevation, matching the triangulation of its mesh exactly. */
   tileElev(t: Tile, x: number, z: number): number {
     const n = t.n, u = Math.min(n - 1.0001, Math.max(0, ((x - t.cx) / (2 * t.half) + 0.5) * (n - 1))), v = Math.min(n - 1.0001, Math.max(0, ((z - t.cz) / (2 * t.half) + 0.5) * (n - 1)));
-    const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * n + c, g = t.z;
-    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + n] * (1 - fx) + g[i + n + 1] * fx) * fy;
+    const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * n + c, g = t.z, a = g[i], b = g[i + 1], d = g[i + n], e = g[i + n + 1];
+    return fx + fy <= 1 ? a + (b - a) * fx + (d - a) * fy : e + (d - e) * (1 - fx) + (b - e) * (1 - fy);
   }
   /** Smooth (cubic B-spline) tile elevation, so no 10 m facets show near the camera. */
   tileCubic(t: Tile, x: number, z: number): number {
