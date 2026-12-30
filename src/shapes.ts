@@ -22,6 +22,12 @@ export interface SkinOpts {
   rays?: [number, number, number];
   /** Travelling body wave along local x: amplitude, wavenumber, speed, x where it starts (grows toward -x). */
   wave?: [number, number, number, number];
+  /** Overlapping fish scales: rows per unit along x, scales per radian around the body, strength 0..1, x where they end toward the head. */
+  scales?: [number, number, number, number];
+  /** Pale cross-bands along x: bands per unit, strength 0..1. */
+  bands?: [number, number];
+  /** Fine streaks running from the centre of a bell to its rim: streak frequency, strength 0..1. */
+  streaks?: [number, number];
 }
 export const swim = { value: 0 };
 const NOISE3 = /* glsl */ `
@@ -47,7 +53,10 @@ export function skin(o: SkinOpts) {
       ${w ? `{ float g=clamp((${w[3].toFixed(3)}-position.x),0.,3.); transformed.z+=sin(position.x*${w[1].toFixed(3)}+uSwim*${w[2].toFixed(3)})*${w[0].toFixed(3)}*g; }` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform vec3 uTint; varying vec3 vL;\n${NOISE3}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${o.mottle ? `{ float q=f3(vL*${ms}); diffuseColor.rgb=mix(diffuseColor.rgb,uTint,smoothstep(.36,.68,q)*${o.mottle.toFixed(2)}); diffuseColor.rgb*=.80+.40*n3(vL*${ms}*3.7+2.); }` : ''}`)
+        ${o.mottle ? `{ float q=f3(vL*${ms}); diffuseColor.rgb=mix(diffuseColor.rgb,uTint,smoothstep(.36,.68,q)*${o.mottle.toFixed(2)}); diffuseColor.rgb*=.80+.40*n3(vL*${ms}*3.7+2.); }` : ''}
+        ${o.scales ? `{ vec2 q=vec2(vL.x*${o.scales[0].toFixed(1)},atan(vL.z,vL.y)*${o.scales[1].toFixed(1)}); float n=floor(q.x); float e=0.; for(int k=0;k<2;k++){ float c=n+float(k); vec2 d=vec2(q.x-c,fract(q.y+.5*mod(c,2.))-.5); float l=length(d*vec2(.86,1.25)); if(k==0) e=smoothstep(.62,.80,l)*(1.-smoothstep(.80,.96,l)); } diffuseColor.rgb*=1.+(.55*n3(vec3(floor(q),3.))-.30-e*1.1)*${o.scales[2].toFixed(2)}*smoothstep(${o.scales[3].toFixed(2)},${(o.scales[3] - 0.22).toFixed(2)},vL.x); diffuseColor.rgb=max(diffuseColor.rgb,vec3(0.)); }` : ''}
+        ${o.bands ? `{ float b=abs(fract(vL.x*${o.bands[0].toFixed(1)}+.16*n3(vL*9.))-.5); diffuseColor.rgb=mix(diffuseColor.rgb,uTint,smoothstep(.10,.03,b)*smoothstep(.30,.62,n3(vL*vec3(${(o.bands[0] * 0.5).toFixed(1)},26.,26.)))*${o.bands[1].toFixed(2)}); }` : ''}
+        ${o.streaks ? `{ float r=length(vL.xz)+1e-4; vec3 d=vec3(vL.xz/r,0.); float q=n3(d*${o.streaks[0].toFixed(1)}+vec3(0.,0.,r*1.6))*.6+n3(d*${(o.streaks[0] * 2.7).toFixed(1)}+vec3(3.,1.,r*2.4))*.4; float k=smoothstep(.30,.72,q)*smoothstep(.02,.30,r); diffuseColor.rgb=mix(diffuseColor.rgb*(1.+.35*k),uTint,k*${o.streaks[1].toFixed(2)}); diffuseColor.a*=.82+.30*k; }` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${o.rays ? `{ vec2 q=vL.xy-vec2(${o.rays[0].toFixed(3)},${o.rays[1].toFixed(3)}); float a=atan(q.y,abs(q.x))*${o.rays[2].toFixed(1)}; float ln=smoothstep(.30,.05,abs(fract(a)-.5)); diffuseColor.rgb*=.75+.35*ln; diffuseColor.a*=.72+.65*ln; }` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -102,6 +111,36 @@ export function fin(pts: [number, number][], mat: THREE.Material) {
   return m;
 }
 
+/**
+ * Soft-rayed fin. ray(u) gives [baseX, baseY, tipX, tipY] for u in 0..1 across the fin. The membrane is cut back
+ * between rays, cupped by `camber`, and thinner than the rays. Use a double-sided skin with vertexColors.
+ */
+export function fan(rays: number, ray: (u: number) => [number, number, number, number], camber = 0.03, cut = 0.05, per = 8) {
+  const nu = rays * per, nv = 10, pos: number[] = [], col: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= nu; i++) {
+    const u = i / nu, w = Math.abs(Math.cos(Math.PI * u * rays)), k = Math.pow(w, 5), [bx, by, tx, ty] = ray(u), L = 1 - cut * (1 - Math.pow(w, 1.5)) - 0.07 * noise3(u * rays * 0.35, 2, 5);
+    for (let j = 0; j <= nv; j++) {
+      const v = (j / nv) * L; pos.push(bx + (tx - bx) * v, by + (ty - by) * v, camber * Math.sin(v * 1.9) + 0.10 * camber * Math.cos(Math.PI * u * rays * 2) * v);
+      const c = 0.62 + 0.62 * k; col.push(c, c, c, (0.62 + 0.38 * k) * (1 - 0.40 * v * v));
+    }
+  }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, b = a + nv + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+/** Evenly random surface points of an indexed mesh, weighted by triangle area: position and normal. */
+export function scatter(g: THREE.BufferGeometry, r: () => number) {
+  const p = g.attributes.position, n = g.attributes.normal, ix = g.index!, cum = new Float32Array(ix.count / 3), a = V(), b = V(), c = V(); let s = 0;
+  for (let i = 0; i < cum.length; i++) { a.fromBufferAttribute(p, ix.getX(i * 3)); b.fromBufferAttribute(p, ix.getX(i * 3 + 1)).sub(a); c.fromBufferAttribute(p, ix.getX(i * 3 + 2)).sub(a); s += b.cross(c).length(); cum[i] = s; }
+  return (pos: THREE.Vector3, nor: THREE.Vector3) => {
+    const t = r() * s; let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < t) lo = m + 1; else hi = m; }
+    let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const i = ix.getX(lo * 3), j = ix.getX(lo * 3 + 1), k = ix.getX(lo * 3 + 2), w = 1 - u - v;
+    pos.fromBufferAttribute(p, i).multiplyScalar(w).addScaledVector(a.fromBufferAttribute(p, j), u).addScaledVector(a.fromBufferAttribute(p, k), v);
+    nor.fromBufferAttribute(n, i).multiplyScalar(w).addScaledVector(a.fromBufferAttribute(n, j), u).addScaledVector(a.fromBufferAttribute(n, k), v).normalize();
+  };
+}
+
 /** Tapered tube whose path can be re-evaluated every frame. */
 export class Tube {
   readonly geo = new THREE.BufferGeometry(); readonly mesh: THREE.Mesh;
@@ -136,18 +175,28 @@ export class Tube {
 /** Grid surface f(u,v) that can be re-evaluated every frame. */
 export class Sheet {
   readonly geo = new THREE.BufferGeometry(); readonly mesh: THREE.Mesh; private pos: THREE.BufferAttribute;
-  constructor(private nu: number, private nv: number, private f: (u: number, v: number, t: number, o: THREE.Vector3) => void, mat: THREE.Material) {
+  constructor(private nu: number, private nv: number, private f: (u: number, v: number, t: number, o: THREE.Vector3) => void, mat: THREE.Material, private closed = false) {
     this.pos = new THREE.BufferAttribute(new Float32Array((nu + 1) * (nv + 1) * 3), 3);
     const idx: number[] = [];
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j; idx.push(a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2); }
     this.geo.setAttribute('position', this.pos); this.geo.setIndex(idx);
-    this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; this.update(0);
+    this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; this.update(0); if (closed) { orient(this.geo); this.weld(); } // shadows need outward normals
   }
   update(t: number) {
     const o = V(); let k = 0;
     for (let i = 0; i <= this.nu; i++) for (let j = 0; j <= this.nv; j++) { this.f(i / this.nu, j / this.nv, t, o); this.pos.setXYZ(k++, o.x, o.y, o.z); }
-    this.pos.needsUpdate = true; this.geo.computeVertexNormals();
+    this.pos.needsUpdate = true; this.geo.computeVertexNormals(); if (this.closed) this.weld();
     return this;
+  }
+  /** Join the shading where u = 1 meets u = 0, and at the two poles. */
+  private weld() {
+    const n = this.geo.attributes.normal, p = this.pos, w = this.nv + 1, last = this.nu * w;
+    for (let j = 0; j < w; j++) { const x = n.getX(j) + n.getX(last + j), y = n.getY(j) + n.getY(last + j), z = n.getZ(j) + n.getZ(last + j), l = Math.hypot(x, y, z) || 1; n.setXYZ(j, x / l, y / l, z / l); n.setXYZ(last + j, x / l, y / l, z / l); }
+    for (const j of [0, this.nv]) {
+      const m = (this.nu >> 1) * w + j; if (Math.hypot(p.getX(j) - p.getX(m), p.getY(j) - p.getY(m), p.getZ(j) - p.getZ(m)) > 1e-3) continue;
+      let x = 0, y = 0, z = 0; for (let i = 0; i <= this.nu; i++) { const k = i * w + (j ? j - 1 : 1); x += n.getX(k); y += n.getY(k); z += n.getZ(k); } const l = Math.hypot(x, y, z) || 1; for (let i = 0; i <= this.nu; i++) n.setXYZ(i * w + j, x / l, y / l, z / l);
+    }
+    n.needsUpdate = true;
   }
 }
 
