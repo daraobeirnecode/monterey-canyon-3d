@@ -9,10 +9,13 @@ const I = {
   play: icon('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), pause: icon('<path d="M8 5v14M16 5v14" stroke-width="3.4"/>'),
   map: icon('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'), close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
   drop: icon('<path class="d" d="M12 3.5c3.6 4.3 5.6 7.3 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.400 10.800 8.400 7.800 12 3.500z"/><path class="x" d="M4.500 4.500l15 15"/>'),
-  up: icon('<path d="M6 15l6-6 6 6"/>'), layers: icon('<path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/>'),
+  up: icon('<path d="M6 15l6-6 6 6"/>'), layers: icon('<path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/>'), info: icon('<circle cx="12" cy="12" r="8.500"/><path d="M12 11.500v4.500M12 8v.01"/>'),
 };
 const ext = (s: { label: string; url: string }) => `<a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.label}<span class="sr"> (opens in a new tab)</span></a>`;
 export const GAUGE_MAX = 3500;
+/** Bottom-sheet layout: phones and portrait tablets. Keep in step with the last layout block in style.css. */
+const SHEET = matchMedia('(max-width:640px),(max-width:940px) and (orientation:portrait)');
+type Sheet = 'peek' | 'mid' | 'open';
 
 export class UI {
   private last = ''; private zone = '';
@@ -20,17 +23,17 @@ export class UI {
     const noaa = meta.sources.find((q) => q.id === 'noaa')!, gm = meta.sources.find((q) => q.id === 'gmrt')!, tileM = (n: number) => ((meta.tiles.widthKm * 1000) / (n - 1)).toFixed(0);
     const tick = (m: number) => `<i style="top:${(m / GAUGE_MAX) * 100}%"><b>${m.toLocaleString('en-US')}</b></i>`;
     $('#ui').innerHTML = `
-    <header><h1>Monterey Canyon</h1><div class="tools"><button id="water" class="btn" role="switch" aria-checked="false" aria-label="Water">${I.drop}<span>Water <b id="w-state"></b></span></button><button id="layers" class="btn sq" aria-label="View options" aria-expanded="false">${I.layers}</button>
+    <header><h1>Monterey Canyon</h1><div class="tools"><button id="water" class="btn" role="switch" aria-checked="false" aria-label="Water">${I.drop}<span><span class="wd">Water </span><b id="w-state"></b></span></button><button id="layers" class="btn sq" aria-label="View options" aria-expanded="false">${I.layers}</button>
       <div id="opts"><div class="seg" role="group" aria-label="Vertical scale"><button id="ve-1" aria-pressed="true">1\u00d7 True scale</button><button id="ve-25" aria-pressed="false">2.5\u00d7 Exaggerated</button></div>
       <button id="contours" class="btn sw" role="switch" aria-checked="false"><i></i>Depth contours</button></div>
-      <button id="about-btn" class="btn">About<span>&nbsp;/ Data</span></button></div></header>
+      <button id="about-btn" class="btn" aria-label="About / Data">${I.info}<span>About / Data</span></button></div></header>
     <section id="gauge" aria-label="Depth gauge">
       <div class="read"><strong id="g-m"></strong><span id="g-ft"></span><em id="g-zone"></em></div>
       <div class="col"><div class="band sun" style="height:${(200 / GAUGE_MAX) * 100}%"></div><div class="band twi" style="height:${(800 / GAUGE_MAX) * 100}%"></div><div class="band mid"></div>
         ${[0, 1000, 2000, 3000].map(tick).join('')}${STOPS.slice(1).map((s) => `<u style="top:${(s.depth / GAUGE_MAX) * 100}%"></u>`).join('')}<div id="g-mark"></div></div>
     </section>
-    <aside id="map"><button id="map-btn" class="btn sq" aria-label="Toggle overview map" aria-expanded="true">${I.map}</button><div class="frame" data-tab="profile"><div class="tabs" role="tablist"><button id="tab-profile" role="tab" aria-selected="true">Canyon profile</button><button id="tab-map" role="tab" aria-selected="false">Map</button></div><canvas id="profile" aria-label="Depth profile along the canyon axis from Moss Landing to the deep fan, with the camera position marked."></canvas><canvas id="mini" aria-label="Overview map. Select a dot to visit a stop."></canvas></div></aside>
-    <main id="card" aria-live="polite"><div id="body"></div><p class="note" id="note"></p></main>
+    <aside id="map"><button id="map-btn" class="btn sq" aria-label="Toggle overview map" aria-expanded="true">${I.map}${I.close}</button><div class="frame" data-tab="profile"><div class="tabs" role="tablist"><button id="tab-profile" role="tab" aria-selected="true"><span class="wide">Canyon profile</span><span class="slim">Profile</span></button><button id="tab-map" role="tab" aria-selected="false">Map</button></div><canvas id="profile" aria-label="Depth profile along the canyon axis from Moss Landing to the deep fan, with the camera position marked."></canvas><canvas id="mini" aria-label="Overview map. Select a dot to visit a stop."></canvas></div></aside>
+    <main id="card" aria-live="polite"><button id="grab" aria-label="Show less of this card" aria-expanded="true">${I.up}</button><div id="body"></div><p class="note" id="note"></p></main>
     <nav id="bar" aria-label="Tour controls">
       <div id="dots">${STOPS.map((s, i) => `<button data-i="${i}" aria-label="Stop ${i}: ${s.title}"><span></span></button>`).join('')}</div>
       <div class="row"><button id="prev" class="btn sq" aria-label="Back">${I.prev}</button><button id="play" class="btn sq" aria-label="Play tour">${I.play}</button><button id="next" class="btn sq main" aria-label="Next stop">${I.next}</button><button id="free" class="btn">Free Explore</button></div>
@@ -64,32 +67,55 @@ export class UI {
     const dlg = $<HTMLDialogElement>('#about'); on('#about-btn', () => { dlg.showModal(); dlg.scrollTop = 0; }); on('#ab-x', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     const map = $('#map'), mb = $('#map-btn'), frame = $('.frame'), setMap = (o: boolean) => { map.classList.toggle('shut', !o); mb.setAttribute('aria-expanded', String(o)); };
-    setMap(innerHeight > 560); mb.addEventListener('click', () => setMap(map.classList.contains('shut')));
+    setMap(innerHeight > (SHEET.matches ? 700 : 560)); // short screens start with the inset folded away
+     mb.addEventListener('click', () => setMap(map.classList.contains('shut')));
     const tab = (t: string) => { frame.dataset.tab = t; for (const k of ['profile', 'map']) $('#tab-' + k).setAttribute('aria-selected', String(k === t)); }; on('#tab-profile', () => tab('profile')); on('#tab-map', () => tab('map'));
     on('#ve-1', () => act.scale(1)); on('#ve-25', () => act.scale(2.5));
     const ct = $('#contours'); ct.addEventListener('click', () => { const o = ct.getAttribute('aria-checked') !== 'true'; ct.setAttribute('aria-checked', String(o)); act.contours(o); });
     const lay = $('#layers'), opts = $('#opts'); lay.addEventListener('click', () => { const o = opts.classList.toggle('open'); lay.setAttribute('aria-expanded', String(o)); });
     document.addEventListener('pointerdown', (e) => { if (opts.classList.contains('open') && !(e.target as HTMLElement).closest('.tools')) { opts.classList.remove('open'); lay.setAttribute('aria-expanded', 'false'); } });
+    this.sheetGestures();
     addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && opts.classList.contains('open')) { opts.classList.remove('open'); lay.setAttribute('aria-expanded', 'false'); lay.focus(); return; }
       if (dlg.open || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowRight') act.next(); else if (e.key === 'ArrowLeft') act.prev();
       else if (e.key === 'Escape') act.explore(false);
       else if (e.key === ' ' && !(e.target as HTMLElement).closest('button,a')) { e.preventDefault(); act.play(); }
     });
   }
+  /** peek: title and note only. mid: plus the summary. open: everything. Peek is kept from stop to stop. */
+  private sheet: Sheet = SHEET.matches && innerHeight <= 700 ? 'peek' : 'mid';
+  private setSheet(to: Sheet) {
+    this.sheet = to; const c = $('#card').classList, g = $('#grab'); c.toggle('open', to === 'open'); c.toggle('peek', to === 'peek');
+    g.setAttribute('aria-expanded', String(to !== 'peek')); g.setAttribute('aria-label', to === 'peek' ? 'Show more of this card' : 'Show less of this card');
+    $('#more')?.setAttribute('aria-expanded', String(to === 'open')); if (to !== 'open') $('#body').scrollTop = 0;
+  }
+  private sheetGestures() {
+    const card = $('#card'); let y0 = 0, x0 = 0, id = -1;
+    $('#grab').addEventListener('click', () => this.setSheet(this.sheet === 'mid' ? 'peek' : 'mid'));
+    // Swipe the sheet between its heights. While it is open, only the header drags, so the text can scroll.
+    card.addEventListener('pointerdown', (e) => { id = -1; if (e.pointerType !== 'touch' || !e.isPrimary || !SHEET.matches || (this.sheet === 'open' && !(e.target as HTMLElement).closest('#grab,.head'))) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; });
+    addEventListener('pointercancel', () => { id = -1; });
+    addEventListener('pointerup', (e) => {
+      if (e.pointerId !== id) return; id = -1; const dy = e.clientY - y0; if (Math.abs(dy) < 28 || Math.abs(dy) < Math.abs(e.clientX - x0)) return;
+      const order: Sheet[] = ['peek', 'mid', 'open']; this.setSheet(order[Math.min(2, Math.max(0, order.indexOf(this.sheet) + (dy < 0 ? 1 : -1)))]);
+    });
+    // main.ts re-frames the scene on a card click. Its height also changes with the stop, a swipe or the note, so signal those too.
+    new ResizeObserver(() => card.dispatchEvent(new Event('click'))).observe(card);
+  }
   showStop(i: number) {
-    const s = STOPS[i], card = $('#card'); card.classList.remove('open');
+    const s = STOPS[i];
     $('#body').innerHTML = `
-      <p class="meta"><span>Stop ${i} of 9</span><span class="depth">${depthText(s)}</span></p>
-      <h2 id="ttl">${s.title}</h2><p class="zone">${s.zone}</p>
+      <div class="head"><p class="meta"><span>Stop ${i} of 9</span><span class="depth">${depthText(s)}</span></p>
+      <h2 id="ttl">${s.title}</h2></div><p class="zone">${s.zone}</p>
       <p class="ctx">${s.text}</p>
       ${s.creatures.length ? `<ul class="brief">${s.creatures.map((c) => `<li>${c.name}</li>`).join('')}</ul>` : ''}
       <button id="more" class="more" aria-expanded="false"><span>${s.creatures.length ? 'Creature details & sources' : 'Read more & sources'}</span>${I.up}</button>
       <div class="full">${s.creatures.map((c) => `<article><h3>${c.name}</h3><p class="latin">${c.latin}</p><dl>${c.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p>${c.note}</p></article>`).join('')}
       <p class="src">${allSources(s).map(ext).join('')}</p></div>`;
     this.opening(i); $('#note').textContent = this.note(i);
-    $('#more').addEventListener('click', () => { const o = card.classList.toggle('open'); $('#more').setAttribute('aria-expanded', String(o)); });
-    $('#body').scrollTop = 0;
+    $('#more').addEventListener('click', () => this.setSheet(this.sheet === 'open' ? 'mid' : 'open'));
+    this.setSheet(this.sheet === 'peek' ? 'peek' : 'mid');
     document.querySelectorAll('#dots button').forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', k < i); if (k === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
     $<HTMLButtonElement>('#prev').disabled = i === 0; $<HTMLButtonElement>('#next').disabled = i === STOPS.length - 1;
   }
