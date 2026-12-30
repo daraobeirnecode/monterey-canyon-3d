@@ -1,40 +1,26 @@
 # HANDOFF
-Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6)
+Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 lane 2 (fauna)
 
 ## Current Status
-Version 4 is complete and runs locally. It merges five specialist lanes into `main`. The app still opens at Stop 0 with the bay drained, showing the whole canyon from Santa Cruz, Moss Landing and Monterey down to the deep floor. It has not been pushed or deployed.
+Branch `v5/fauna` holds lane 2 of the four-lane v5 upgrade: moving sea life. It is ready to merge into `main` with the terrain, nav and cinema lanes. Nothing has been pushed or deployed. Version 4 is the base (`054f360`).
 
 ## Last Completed
-What each lane added:
-- **Terrain:** inferred land cover, a clear 0 m shoreline, layered canyon walls, no seams between detail tiles.
-- **Fauna:** all 12 creature scenes reworked, plus 11 real photos with credit and license (`src/media.ts`).
-- **Optics:** lower sun and stronger relief in the drained bay, a real Snell's window, a moving waterline during the refill, ROV lamp cones.
-- **Story:** clearer depth scale, readable profile and map, card copy checked against its sources.
-- **Mobile:** three-height bottom sheet, landscape and tablet layouts, no blur on touch devices.
+- All 12 animal scenes now move continuously. The motion stops completely under reduced motion.
+- The giant phantom jelly is rebuilt: rounded translucent bell, visible stomach, four long ribbon arms.
+- New `src/ambient-life.ts`: krill, lanternfish and tiny jellies drift through the lamp beams. They part around the line of sight to the featured animal. 116 animals on desktop, 50 on phones and tablets.
+- `window.__montereyFauna.signatures()` returns hashes of the current stop's transforms and vertices. Compare two calls to test for motion or stillness.
+- Small hook in `src/main.ts`: create and update the ambient life, and expose the helper.
 
-Joined up at integration:
-- Photos show inside the expanded cards. The About panel explains them, and says rock layers and land cover are illustrative.
-- Names no longer overlap each other or slide under the phone sheet. Carmel Canyon now shows at 1280 px. "Deep fan" reads "To the deep fan".
-- Dark animals get a soft daylight fill when the water is drained, so they are no longer black silhouettes.
-- The dragonfish (stop 8) and most of the whale skull (stop 9) are clear of the panels at 1280 px.
-- Tablets use the lighter graphics tier. Rendering pauses while About is open.
-
-Checks: `npm run build` passes. `node scripts/verify.mjs` passes 506 of 506 on desktop and phone sizes, with no console or page errors (`verify-report.json`). A new `photos` group covers photo loading, credits, and the Water, scale and contour toggles at every stop. Speed is about 165 fps, which is this laptop's display limit.
-
-Videos and stills are in `C:\Users\darao\monterey-integrate\`.
+Checks: `npm run build` passes. All five `verify.mjs` groups pass. The `functions` and `photos` groups first hit timeouts while other lanes were using the same GPU, then passed when run one page at a time per mode. Lowest measured speed was 101 fps on desktop and 128 fps in phone emulation, on a busy machine. `verify-report.json` was not regenerated and still describes v4.
 
 Known limits:
-- No real phone or tablet was tested. Touch, speed and notch spacing are emulated only.
-- Land cover and rock layers are plausible, not mapped.
-- No free photo was found for the vampire squid or the giant phantom jelly.
-- The phantom jelly is the weakest model. The dragonfish is hard to spot when drained.
-- On short phones (360 x 640) the opening is cramped.
+- No real phone was tested.
+- The comb jelly's rainbow is brighter but stays out of the bloom layer, because comb rows split light and do not make it.
+- The dragonfish and anglerfish swim full laps, so they face away from the camera for part of each lap.
 
 ## Waiting on Dara
-- Review the videos and stills.
-- Try it on a real phone.
-- Barry et al. (1996): the card links to the DOI because the MBARI PDF could not be opened. Say if you have a working link.
-- Decide whether to publish.
+- Review the motion, mainly stops 4, 8 and 9.
+- Carried over from v4: try it on a real phone, find a working Barry et al. (1996) link if you have one, and decide whether to publish.
 
 ## Next Exact Step
-Run `npm run dev -- --host`, open `http://<this laptop's address>:5173/?tour=1&stop=0` on a phone, press Next to watch the refill, open the card at stop 9 to see the photos, toggle Water at stop 7, and note any stutter or framing problems.
+Merge `v5/fauna` into the v5 integration branch. Expect small conflicts in `src/main.ts` and `HANDOFF.md`. Then run `npm run build` and `node scripts/verify.mjs` with nothing else using the GPU, and add a motion check to `scripts/verify.mjs` that uses `window.__montereyFauna`.

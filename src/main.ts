@@ -13,7 +13,8 @@ import { makeSurfaceMaps } from './textures';
 import { groundMaterial, Terrain } from './terrain';
 import { makeSea, makeSky, makeSnow } from './water';
 import { GLOW, Post } from './post';
-import { build, type Model } from './creatures';
+import { AmbientLife } from './ambient-life';
+import { build, signature, type Model } from './creatures';
 import { STOPS } from './stops';
 import { swim } from './shapes';
 import { UI } from './ui';
@@ -50,7 +51,8 @@ async function start() {
   // ---- world ----
   const maps = makeSurfaceMaps(renderer, light ? 512 : 1024), terrain = new Terrain(dem, maps);
   const sea = makeSea(dem), snow = makeSnow(light ? 3200 : 11000);
-  scene.add(makeSky(), terrain.group, sea, snow.mesh);
+  const ambient = new AmbientLife(light);
+  scene.add(makeSky(), terrain.group, sea, snow.mesh, ambient.group);
   const rig = { hemi: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), lamps: [0, 1].map((i) => {
     const l = new THREE.SpotLight(i ? '#e9f3ff' : '#fff1dc', 0, 0, LAMP.angle, LAMP.penumbra, LAMP.decay), s = light ? 512 : 1536;
     l.castShadow = !light || i === 0; l.shadow.mapSize.set(s, s); l.shadow.camera.near = 0.25; l.shadow.camera.far = 60; l.shadow.bias = -0.0012; l.shadow.normalBias = 0.03; l.shadow.radius = light ? 2 : 3.5; return l; }) };
@@ -306,6 +308,7 @@ async function start() {
     renderer.shadowMap.autoUpdate = !above && (!light || frame % 2 === 0 || !!flight); snow.mesh.visible = !above; snow.uFade.value = Math.max(0.15, 1 - speed / 260) * (1 - transit * 0.7); snow.uPx.value = (innerHeight * ratio) / (2 * Math.tan((camera.fov * RAD) / 2));
 
     let glow = false; placed.forEach((list) => list.forEach((p) => { if (!p.group.visible) return; if (p.id === 'sediment') p.model.root.visible = drain < 0.5; /* no current without water */ if (!reduced || frame < 3) p.model.update(time); glow ||= p.model.glows; }));
+    ambient.update(time, camera.position, dir, focus, depth, above ? 0 : (1 - transit) * clamp01(1.2 - speed / 12), (x, z) => terrain.ground(x, z)); glow ||= ambient.glows;
     const hideAt = (x: number, w: number, y: number) => panels.some((b) => x + w > b.left && x - w < b.right && y > b.top && y - 26 < b.bottom);
     const cardTop = sheetUI() && !exploring ? cardY : Infinity; // names never slide under the bottom sheet
     const taken: { x: number; y: number; w: number }[] = [];
@@ -350,6 +353,12 @@ async function start() {
     /** Free camera for development: true metres relative to a stop's subject. */
     view(p: number[], t: number[]) { const F = frames[stop].F; setExplore(true); camera.position.set(F.x + p[0], F.y + p[1], F.z + p[2]); controls.target.set(F.x + t[0], F.y + t[1], F.z + t[2]); }, scene, camera, G, post, rig, GLOW,
   };
+
+  /** Read-only: is the sea life moving? Compare two calls. Every signature changes between frames, and none do under reduced motion. */
+  (window as unknown as Record<string, unknown>).__montereyFauna = Object.freeze({
+    get reducedMotion() { return reduced; }, get time() { return time; }, get stop() { return stop; },
+    signatures: () => [...(placed.get(stop) ?? []).filter((p) => p.name).map((p) => signature(p.id, p.model.root)), ...(ambient.group.visible ? [signature('ambient', ambient.group)] : [])],
+  });
 
   // ---- go ----
   document.querySelector('#card')!.addEventListener('click', () => requestAnimationFrame(resizeShift));

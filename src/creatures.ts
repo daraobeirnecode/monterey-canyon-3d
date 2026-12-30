@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise } from './noise';
 import { G } from './optics';
-import { ball, crag, fan, glowing, glowMat, instances, loft, noise3, rng, scatter, Sheet, skin, Tube, V } from './shapes';
+import { ball, crag, fan, glowing, glowMat, instances, loft, Motes, noise3, rng, scatter, Sheet, skin, swim, Tube, V } from './shapes';
 
 export type CreatureId = 'sediment' | 'larvacean' | 'barreleye' | 'vampire' | 'comb' | 'clams' | 'coral' | 'siphonophore' | 'octopus' | 'phantom' | 'dragonfish' | 'whalefall' | 'angler';
 
@@ -13,7 +13,10 @@ export interface Model {
   labelY: number; focus: THREE.Vector3; radius: number;
   /** True if the animal makes its own light. */
   glows: boolean;
+  /** Slow travel of the whole animal, in model units. Starts at rest at the origin, so t = 0 is the composed still frame. */
+  rove?: Rove;
 }
+type Rove = (t: number, o: THREE.Object3D) => void;
 export interface Site { ground: (x: number, z: number) => number; rock: THREE.Material; low: boolean }
 const { sin, cos, PI, max, min, pow, abs, exp, sqrt, round } = Math, TAU = PI * 2, DS = THREE.DoubleSide;
 const smooth = (x: number, a: number, b: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -21,22 +24,41 @@ const wetBlack = () => new THREE.MeshPhysicalMaterial({ color: '#030405', roughn
 const euler = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 type Inst = { p: THREE.Vector3; q?: THREE.Quaternion; s: number | THREE.Vector3; c?: THREE.Color };
 
+/** Hold station with a slow, never-repeating drift: reach along x, y and z, then yaw and roll in radians. w sets the pace. */
+const hover = (x: number, y: number, z: number, yaw = 0, roll = 0, w = 0.3): Rove => (t, o) => {
+  o.position.set(x * (0.78 * sin(t * w) + 0.22 * sin(t * w * 2.17)), y * (0.75 * sin(t * w * 1.37) + 0.25 * sin(t * w * 2.9)), z * sin(t * w * 0.73));
+  o.rotation.set(roll * sin(t * w * 0.9), yaw * sin(t * w * 0.61), roll * 0.7 * sin(t * w * 1.13));
+};
+/**
+ * Closed oval lap, always nose first. A and B are the half axes along and across, th0 the starting point on the oval, and
+ * dir the side it turns toward (+1 is +z). The oval is placed so the animal sits at the origin facing +x when t = 0.
+ * `curve` receives the bend of the path, so a long body can lie along it.
+ */
+function lap(A: number, B: number, th0: number, dir: number, period: number, rise: number, curve?: { value: number }): Rove {
+  const h = (a: number) => Math.atan2(dir * B * sin(a), A * cos(a)), h0 = h(th0), c = cos(h0), s = sin(h0);
+  return (t, o) => {
+    const a = th0 + (t / period) * TAU, dx = A * (sin(a) - sin(th0)), dz = dir * B * (cos(th0) - cos(a));
+    o.position.set(dx * c + dz * s, rise * sin((t / period) * TAU * 1.7), dz * c - dx * s); o.rotation.set(0, h0 - h(a), 0.05 * sin((t / period) * TAU * 1.7 + 0.9) - 0.05 * sin(0.9));
+    if (curve) curve.value = dir * 0.5 * Math.tanh((A * B) / pow((A * cos(a)) ** 2 + (B * sin(a)) ** 2, 1.5));
+  };
+}
+
 function larvacean(low: boolean): Model {
   const root = new THREE.Group(), r = rng(5);
   // Outer house: a slack, lumpy veil. It is thin enough to see mostly by its folds and the snow it has caught.
-  const drape = (R: number, k: number, seed: number) => (u: number, v: number, t: number, o: THREE.Vector3) => {
-    const a = u * TAU, b = (v - 0.5) * PI, x = cos(a) * cos(b), y = sin(b), z = sin(a) * cos(b);
-    const n = 1 + k * (noise3(x * 1.5 + seed, y * 1.5, z * 1.5) + 0.45 * noise3(x * 3.4, y * 3.4 + seed, z * 3.4) + 0.16 * noise3(x * 8, y * 8, z * 8 + seed)) + 0.012 * sin(t * 0.5 + x * 3 + y * 4);
-    o.set(x * R * n * 1.10, y * R * n * 0.88 + 0.03 * y * y, z * R * n);
+  const lumps = (u: number, v: number) => { const a = u * TAU, b = (v - 0.5) * PI, x = cos(a) * cos(b), y = sin(b), z = sin(a) * cos(b); return 1 + 0.20 * (noise3(x * 1.5 + 3, y * 1.5, z * 1.5) + 0.45 * noise3(x * 3.4, y * 3.4 + 3, z * 3.4) + 0.16 * noise3(x * 8, y * 8, z * 8 + 3)); };
+  const drape = (u: number, v: number, t: number, o: THREE.Vector3, lump = lumps(u, v)) => {
+    const a = u * TAU, b = (v - 0.5) * PI, x = cos(a) * cos(b), y = sin(b), z = sin(a) * cos(b), n = 1.02 * (lump + 0.020 * sin(t * 0.7 + x * 3 + y * 4)); o.set(x * n * 1.10, y * n * 0.88 + 0.03 * y * y, z * n);
   };
   const veil = (o: number, e: number) => skin({ color: '#a9c3cc', opacity: o, edge: e, edgePower: 3.4, side: DS, rough: 0.5, spec: 0.22, through: 0.42, bump: 0.012, bumpScale: 6 });
-  const outer = new Sheet(low ? 72 : 112, low ? 40 : 60, drape(1.02, 0.20, 3), veil(0.008, 0.26), true); outer.mesh.renderOrder = 9; root.add(outer.mesh);
-  const crumbs: Inst[] = [], o = V(), f = drape(1.02, 0.20, 3), n = low ? 1500 : 5200;
+  const nu = low ? 72 : 112, nv = low ? 40 : 60, still: number[] = [], house = new THREE.Group(); root.add(house); // the lumps never change, so each is worked out once
+  const outer = new Sheet(nu, nv, (u, v, t, o) => { const k = round(u * nu) * (nv + 1) + round(v * nv); drape(u, v, t, o, (still[k] ??= lumps(u, v))); }, veil(0.008, 0.26), true); outer.mesh.renderOrder = 9; house.add(outer.mesh);
+  const crumbs: Inst[] = [], o = V(), n = low ? 1500 : 5200;
   for (let i = 0; i < n; i++) {
     const b = Math.asin(r() * 2 - 1), a = r() * TAU, c = noise3(cos(a) * cos(b) * 2.6 + 7, sin(b) * 2.6, sin(a) * cos(b) * 2.6); if (c < -0.05 && r() > 0.22) continue;
-    f(a / TAU, b / PI + 0.5, 0, o); o.multiplyScalar(0.90 + 0.115 * sqrt(r())); const s = 0.0019 + 0.0072 * pow(r(), 7); crumbs.push({ p: o.clone(), q: euler(r() * 6, r() * 6, r() * 6), s: V(s * (0.8 + r()), s * (0.5 + r() * 0.6), s) });
+    drape(a / TAU, b / PI + 0.5, 0, o); o.multiplyScalar(0.90 + 0.115 * sqrt(r())); const s = 0.0019 + 0.0072 * pow(r(), 7); crumbs.push({ p: o.clone(), q: euler(r() * 6, r() * 6, r() * 6), s: V(s * (0.8 + r()), s * (0.5 + r() * 0.6), s) });
   }
-  root.add(instances(new THREE.IcosahedronGeometry(1, 0), skin({ color: '#a59d88', rough: 0.95, through: 0.30 }), crumbs));
+  house.add(instances(new THREE.IcosahedronGeometry(1, 0), skin({ color: '#a59d88', rough: 0.95, through: 0.30 }), crumbs));
   // Inner filter: a pair of coiled, ribbed chambers that meet on the midline.
   const inner = new THREE.Group(); root.add(inner);
   const lobe = skin({ color: '#c3dbe2', opacity: 0.014, edge: 0.36, edgePower: 2.6, side: DS, rough: 0.35, through: 0.55 }), ribM = skin({ color: '#d7e8ec', opacity: 0.085, edge: 0.05, through: 0.5, rough: 0.4 }), ribs: THREE.BufferGeometry[] = [];
@@ -56,7 +78,12 @@ function larvacean(low: boolean): Model {
   const spine = (u: number, t: number, q: THREE.Vector3) => q.set(-0.01 - u * 0.80 + 0.10 * u * u, -0.075 - 0.34 * sin(u * 1.5) * u - 0.05 * u + sin(u * 6.2 - t * 2.6) * 0.085 * u, 0.03 * sin(u * 5 - t * 2.6 + 1) * u), tp = V();
   const tail = new Sheet(60, 10, (u, v, t, q) => { spine(u, t, tp); const e = (v - 0.5) * 2, w = 0.150 * pow(max(0, sin(min(1, u * 1.02 + 0.06) * PI)), 0.5) + 0.004; q.set(tp.x, tp.y + 0.012 * e * e * sin(u * 14 - t * 2.6), tp.z + e * w); }, skin({ color: '#bfd3d8', opacity: 0.16, edge: 0.42, side: DS, through: 0.55, rough: 0.25, spec: 0.7 }));
   const core = new Tube(44, 7, (t) => 0.020 * (1 - t * 0.75), skin({ color: '#d3bd9b', opacity: 0.8, through: 0.45 })); a.add(tail.mesh, core.mesh);
-  return { root, labelY: 0.98, focus: V(), radius: 0.95, glows: false, update(t) { outer.update(t); tail.update(t); core.update((u, q) => { spine(u, t, q); }); inner.scale.set(1 + 0.010 * sin(t * 1.4), 1 + 0.016 * sin(t * 1.4 + 0.6), 1 + 0.02 * sin(t * 1.4)); } };
+  // Marine snow drawn through the outer house, down the throat between the lobes, and into one of the two filters.
+  const flow = Array.from({ length: low ? 70 : 170 }, (_, i) => { const y = r() * 1.7 - 0.7, k = sqrt(max(0, 1 - y * y)), g = r() * TAU; return { p: V(cos(g) * k * 1.05, y * 0.85, sin(g) * k * 0.95), s: i % 2 ? 1 : -1, ph: r(), v: 0.045 + 0.035 * r(), w: r() * TAU }; }), snow = new Motes(flow.length, () => 0.005 + 0.010 * pow(r(), 3), '#e6dcc4', 0.7); root.add(snow.mesh);
+  const drink = (t: number) => { flow.forEach((q, i) => { const k = (q.ph + t * q.v) % 1, a1 = k * k * (1.6 - 0.6 * k), m = 1 - a1, sw = 0.05 * sin(t * 0.8 + q.w) * m; snow.set(i, q.p.x * m * m + 2 * m * a1 * q.p.x * 0.15 + a1 * a1 * q.s * 0.31 + sw, q.p.y * m * m - 2 * m * a1 * 0.16 + a1 * a1 * 0.15, q.p.z * m * m + 0.04 * a1 + sw * cos(q.w), smooth(k, 0, 0.15) * smooth(1 - k, 0, 0.10)); }); snow.flush(); };
+  return { root, labelY: 0.98, focus: V(), radius: 0.95, glows: false, rove: hover(0.09, 0.06, 0.08, 0.14, 0.05, 0.25), update(t) {
+    outer.update(t); tail.update(t); core.update((u, q) => { spine(u, t, q); }); drink(t); a.rotation.z = 0.05 * sin(t * 2.6 + 0.8); // the trunk rocks against the tail
+    const p = sin(t * 1.3), q = sin(t * 1.3 - 0.7); house.scale.set(1 + 0.018 * q, 1 - 0.022 * q, 1 + 0.018 * q); inner.scale.set(1 + 0.026 * p, 1 + 0.034 * sin(t * 1.3 + 0.6), 1 + 0.045 * p); } };
 }
 
 /** Membrane fin material: rays and thin webbing come from the vertex colours that fan() writes. */
@@ -87,16 +114,20 @@ function barreleye(): Model {
     const g = new THREE.Group(), q = new THREE.Mesh(fan(n, (u) => { const a = 0.35 + u * 1.75, L = (0.44 - 0.10 * abs(u - 0.4)) * k; return [-0.09 * u, 0, -0.09 * u - cos(a) * L * 0.8 + 0.10, sin(a) * L]; }, 0.07, 0.04), fm);
     q.rotation.x = s * PI / 2; g.position.set(x, y, s * 0.165); g.add(q); g.userData.s = s; pect.push(g); root.add(g);
   }
-  return { root, labelY: 0.48, focus: V(-0.05, -0.02, 0), radius: 1.05, glows: false, update(t) { const c = (t % 14) / 14, k = smooth(c, 0.58, 0.7) * (1 - smooth(c, 0.86, 0.97)); eyes.rotation.z = -1.25 * k; pect.forEach((g, i) => { g.rotation.x = g.userData.s * (0.20 + 0.10 * sin(t * 0.9 + i)); g.rotation.z = 0.06 * sin(t * 0.7 + i * 1.3); }); } };
+  return { root, labelY: 0.48, focus: V(-0.05, -0.02, 0), radius: 1.05, glows: false, rove: hover(0.42, 0.10, 0.22, 0.20, 0.04, 0.21), update(t) {
+    // Mostly gazing straight up with small corrections. Every 14 s the eyes roll forward to follow something down to the mouth.
+    const c = (t % 14) / 14, k = smooth(c, 0.50, 0.66) * (1 - smooth(c, 0.84, 0.99)); eyes.rotation.z = -1.25 * k + 0.07 * sin(t * 0.8) * (1 - k); eyes.rotation.x = 0.05 * sin(t * 0.53);
+    // Pectorals and pelvics scull in turn: a sweep, then a feathering twist a quarter beat later.
+    pect.forEach((g, i) => { const b = t * 1.5 + (i % 2) * 0.9 + (i > 1 ? PI : 0), q = i % 2 ? 0.6 : 1; g.rotation.x = g.userData.s * (0.24 + 0.26 * q * sin(b)); g.rotation.z = 0.20 * q * sin(b + 1.4); g.rotation.y = g.userData.s * 0.12 * q * sin(b + 0.7); }); } };
 }
 
 function vampire(low: boolean): Model {
-  const root = new THREE.Group(); root.position.x = 0.30; const velvet = (c: string, o: Partial<Parameters<typeof skin>[0]> = {}) => skin({ color: c, tint: '#160605', mottle: 0.55, mottleScale: 4.5, rough: 0.72, spec: 0.28, sheen: 0.16, sheenColor: '#8a4440', bump: 0.0045, bumpScale: 17, through: 0.06, ...o }), body = velvet('#260b0b');
+  const root = new THREE.Group(); root.position.x = 0.30; const velvet = (c: string, o: Partial<Parameters<typeof skin>[0]> = {}) => skin({ color: c, tint: '#160605', mottle: 0.55, mottleScale: 4.5, rough: 0.72, spec: 0.28, sheen: 0.16, sheenColor: '#8a4440', bump: 0.0045, bumpScale: 17, through: 0.06, ...o }), body = velvet('#260b0b'), breath = { value: 0 };
   // Short, gelatinous mantle: rounded behind, easing into the head without a neck.
-  root.add(new THREE.Mesh(loft([[-0.34, 0.215, 0.225], [-0.22, 0.255, 0.265], [-0.08, 0.270, 0.282], [0.08, 0.262, 0.268], [0.24, 0.232, 0.236], [0.38, 0.172, 0.174], [0.47, 0.100, 0.100], [0.515, 0.040, 0.040], [0.522, 0, 0]], 72, 52, (x, a) => 0.030 * noise3(x * 4, cos(a) * 1.5, sin(a) * 1.5) + 0.010 * noise3(x * 13, cos(a) * 4, sin(a) * 4)), body));
+  root.add(new THREE.Mesh(loft([[-0.34, 0.215, 0.225], [-0.22, 0.255, 0.265], [-0.08, 0.270, 0.282], [0.08, 0.262, 0.268], [0.24, 0.232, 0.236], [0.38, 0.172, 0.174], [0.47, 0.100, 0.100], [0.515, 0.040, 0.040], [0.522, 0, 0]], 72, 52, (x, a) => 0.030 * noise3(x * 4, cos(a) * 1.5, sin(a) * 1.5) + 0.010 * noise3(x * 13, cos(a) * 4, sin(a) * 4)), velvet('#260b0b', { swell: { u: breath, x: [-0.10, 0.16] } })));
   // Ear-like fins: thick at the root, thin at the rim. They do most of the swimming.
   const fm = velvet('#32110f', { side: DS, through: 0.16 }), fins = [1, -1].map((s) => new Sheet(26, 18, (u, v, t, o) => {
-    const a = -0.30 + u * 2.75, L = 0.45 * pow(max(0, sin((u * 0.94 + 0.03) * PI)), 0.75), k = v * L, flap = sin(t * 1.7 - v * 1.5) * 0.34 * v + 0.46; o.set(0.30 + (0.5 - u) * 0.20 * (1 - v) + cos(a) * k * 0.62, 0.05 + sin(flap) * k + 0.03 * v * sin(u * 7 + t), s * (0.165 + sin(a) * k * cos(flap)));
+    const a = -0.30 + u * 2.75, L = 0.45 * pow(max(0, sin((u * 0.94 + 0.03) * PI)), 0.75), k = v * L, flap = sin(t * 1.5 - v * 1.5 + 0.35 * cos(a)) * 0.46 * v + 0.42; o.set(0.30 + (0.5 - u) * 0.20 * (1 - v) + cos(a) * k * 0.62, 0.05 + sin(flap) * k + 0.03 * v * sin(u * 7 + t), s * (0.165 + sin(a) * k * cos(flap)));
   }, fm)); fins.forEach((f) => root.add(f.mesh));
   const lid = velvet('#38140f'), eyeM = new THREE.MeshPhysicalMaterial({ color: '#081a2c', roughness: 0.08, specularIntensity: 1, clearcoat: 1, sheen: 0.12, sheenColor: new THREE.Color('#5fa8d8') });
   for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(-0.17, 0.045, s * 0.232); e.rotation.y = s * 0.14; const rim = new THREE.Mesh(new THREE.TorusGeometry(0.070, 0.017, 14, 40), lid), pu = ball(0.040, wetBlack(), 0, 0, s * 0.030, 24); rim.position.z = s * 0.026; pu.scale.z = 0.75; e.add(ball(0.070, eyeM, 0, 0, 0, 32), rim, pu); root.add(e); }
@@ -110,9 +141,9 @@ function vampire(low: boolean): Model {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), n = V(), o = V(), S = V();
   const setCirri = (t: number) => { let k = 0; for (let i = 0; i < 8; i++) for (let j = 0; j < NC; j++) for (const s of [1, -1]) { const a = (i / 8) * TAU, u = 0.16 + (j / NC) * 0.80, l = 0.090 * sin(min(1, (j + 2) / 8) * PI / 2) * (1 - 0.45 * u); arm(a, u, t, o); n.set(-0.30, -cos(a) * 0.62 - s * 0.62 * sin(a), -sin(a) * 0.62 + s * 0.62 * cos(a)).normalize(); cir.setMatrixAt(k++, M.compose(o, Q.setFromUnitVectors(Y, n), S.set(l, l, l))); } cir.instanceMatrix.needsUpdate = true; };
   const fil = [0, 1].map(() => { const f = new Tube(90, 5, (t) => 0.0040 * (1 - 0.5 * t), skin({ color: '#94685e', through: 0.25, rough: 0.5 })); root.add(f.mesh); return f; });
-  return { root, labelY: 0.66, focus: V(-0.12, 0, 0), radius: 1.05, glows: true, update(t) {
+  return { root, labelY: 0.66, focus: V(-0.12, 0, 0), radius: 1.05, glows: true, rove: hover(0.26, 0.13, 0.20, 0.17, 0.05, 0.26), update(t) {
     cloak.update(t); fins.forEach((f) => f.update(t)); setCirri(t); arms.forEach((a, i) => { a.update((u, p) => { arm((i / 8) * TAU, u, t, p); }); arm((i / 8) * TAU, 1, t, o); tips[i].position.copy(o); tips[i].scale.setScalar(0.7 + 0.5 * pow(0.5 + 0.5 * sin(t * 1.1 + i * 1.7), 3)); });
-    fil.forEach((f, i) => f.update((u, p) => p.set(-0.40 - u * (1.9 - i * 0.5), (i ? -0.16 : 0.10) - u * 0.55 * (i ? 1.5 : 0.35) + 0.12 * sin(u * 5 - t * 0.5 + i) * u, (i ? -0.15 : 0.15) * (1 + u * 1.8) + 0.14 * sin(u * 4 + t * 0.4) * u))); root.rotation.z = -0.20 + 0.03 * sin(t * 0.4); } };
+    fil.forEach((f, i) => f.update((u, p) => p.set(-0.40 - u * (1.9 - i * 0.5), (i ? -0.16 : 0.10) - u * 0.55 * (i ? 1.5 : 0.35) + 0.20 * sin(u * 5 - t * 0.5 + i) * u, (i ? -0.15 : 0.15) * (1 + u * 1.8) + 0.20 * sin(u * 4 - t * 0.4 + i * 2) * u))); root.rotation.z = -0.20 + 0.03 * sin(t * 0.4); breath.value = 0.050 * sin(t * 1.0 + 0.4 * sin(t * 1.0)); } };
 }
 
 function comb(low: boolean): Model {
@@ -132,15 +163,16 @@ function comb(low: boolean): Model {
   at.forEach((a, i) => canal.push(new Tube(48, 5, (t) => 0.0045 * (1 - 0.4 * t), cm).update((t, o) => { surf(a, 0.04 + t * stop(i), 0.965, o); }).geo));
   for (const c of [0, PI]) for (const s of [1, -1]) canal.push(new Tube(130, 4, () => 0.0034, cm).update((t, o) => { surf(c + s * (0.06 + 0.40 * (1 - t) * (0.62 + 0.38 * sin(t * 38))) , 0.60 + 0.36 * t, 0.985, o); }).geo);
   const cn = new THREE.Mesh(mergeGeometries(canal), cm); cn.renderOrder = 7; root.add(cn);
-  // Comb rows: ladders of beating plates. They split the lamp light into colour; they do not glow.
+  // Comb rows: ladders of beating plates. They split the lamp light into colour; they do not glow, so they stay out of the bloom layer. Beats and brighter pulses run down each row.
   const T = { value: 0 }, rows: THREE.BufferGeometry[] = [], none = new THREE.MeshBasicMaterial();
   at.forEach((a, i) => { const g = new Sheet(110, 4, (u, v, _t, o) => { const e = (v - 0.5) * 2, k = 0.045 + u * stop(i); surf(a + e * 0.052 / (0.30 + 0.70 * sin(min(1, k * 1.1) * PI / 2)), k, 1.022 - 0.014 * e * e, o); }, none).geo, uv: number[] = []; for (let k = 0; k <= 110; k++) for (let j = 0; j <= 4; j++) uv.push((k / 110) * (long(i) ? 1.35 : 1) + i * 0.13, j / 4); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rows.push(g); });
   const rm = new THREE.Mesh(mergeGeometries(rows), new THREE.ShaderMaterial({ uniforms: { t: T, uLampI: G.uLampI, uAbove: G.uAbove }, transparent: true, depthWrite: false, side: DS, vertexShader: 'varying vec2 vUv; varying vec3 vN,vP; void main(){ vUv=uv; vN=normalMatrix*normal; vec4 p=modelViewMatrix*vec4(position,1.); vP=p.xyz; gl_Position=projectionMatrix*p; }',
     fragmentShader: `varying vec2 vUv; varying vec3 vN,vP; uniform float t,uLampI,uAbove;
-      void main(){ float x=vUv.x*46.; float beat=.5+.5*sin(vUv.x*17.-t*3.4); float pl=smoothstep(.16+.10*beat,.40,abs(fract(x+.18*beat)-.5)); float e=1.-pow(abs(vUv.y*2.-1.),3.);
-      float f=abs(dot(normalize(vN),normalize(vP))); vec3 hue=.5+.5*cos(6.283*(f*1.5+vUv.x*1.1+beat*.55-t*.05+vec3(0.,.33,.67))); float flash=pow(beat,4.);
-      vec3 c=mix(vec3(.62,.24,.19),hue*vec3(.95,.90,1.05),.25+.62*flash)*mix(.55,1.05,flash); gl_FragColor=vec4(c*mix(clamp(uLampI*.05,.35,.80),.8,uAbove),pl*e*(.50+.45*flash)); }` })); rm.renderOrder = 10; rm.userData.noShadow = true; root.add(rm);
-  return { root, labelY: 1.06, focus: V(0, 0.0, 0), radius: 1.05, glows: true, update(t) { T.value = t; shell.update(t); in2.update(t); root.rotation.z = 0.34 + 0.05 * sin(t * 0.45); } };
+      void main(){ float x=vUv.x*46.; float beat=.5+.5*sin(vUv.x*17.-t*3.4); float surge=pow(.5+.5*sin(vUv.x*5.2-t*1.25),2.); float pl=smoothstep(.16+.10*beat,.40,abs(fract(x+.18*beat)-.5)); float e=1.-pow(abs(vUv.y*2.-1.),3.);
+      float f=abs(dot(normalize(vN),normalize(vP))); vec3 hue=.5+.5*cos(6.283*(f*1.2+vUv.x*1.5-t*.16+beat*.30+vec3(0.,.33,.67))); hue*=hue*(3.-2.*hue); float flash=pow(beat,3.);
+      vec3 c=mix(vec3(.62,.24,.19),hue*vec3(1.25,1.10,1.35),.40+.60*max(flash,surge))*mix(.55,1.10,flash)*(1.+1.1*surge); gl_FragColor=vec4(c*mix(clamp(uLampI*.05,.35,.80),.8,uAbove),min(1.,pl*e*(.50+.35*flash+.30*surge))); }` })); rm.renderOrder = 10; rm.userData.noShadow = true; root.add(rm);
+  root.rotation.order = 'ZYX'; // tilt the axis first, then turn about it
+  return { root, labelY: 1.06, focus: V(0, 0.0, 0), radius: 1.05, glows: true, rove: hover(0.60, 0.26, 0.45, 0, 0.07, 0.19), update(t) { T.value = t; shell.update(t); in2.update(t); const b = 0.018 * sin(t * 0.9); gut.scale.set(1 - b, 1 + b, 1 + b); root.rotation.z = 0.34 + 0.07 * sin(t * 0.33); root.rotation.y = 0.60 * sin(t * 0.13); } };
 }
 
 function clams(site: Site): Model {
@@ -168,16 +200,22 @@ function clams(site: Site): Model {
   const sm = skin({ color: '#ffffff', tint: '#5b5340', mottle: 0.34, mottleScale: 3, rough: 0.58, spec: 0.35, bump: 0.012, bumpScale: 11, vertexColors: true, side: DS });
   // Red siphon tips, coloured by haemoglobin, just showing between the valves.
   const siphon = mergeGeometries([[0.10, 0.052], [-0.03, 0.040]].map(([y, k]) => new Tube(6, 9, (t) => k * (1 - 0.25 * t) + (t > 0.9 ? -0.012 : 0), new THREE.MeshBasicMaterial()).update((t, o) => o.set(-0.06 + 0.17 * t, y + 0.03 * t, 0)).geo));
-  root.add(instances(whole, sm, shells), instances(single, sm, dead), instances(siphon, skin({ color: '#7a221b', tint: '#c98476', mottle: 0.4, mottleScale: 9, rough: 0.35, through: 0.18, side: DS }), flesh));
+  const soft = instances(siphon, skin({ color: '#7a221b', tint: '#c98476', mottle: 0.4, mottleScale: 9, rough: 0.35, through: 0.18, side: DS }), flesh); root.add(instances(whole, sm, shells), instances(single, sm, dead), soft);
   // Patchy bacterial mats: a thin white to orange film that hugs the mud.
   const geos: THREE.BufferGeometry[] = [], none = new THREE.MeshBasicMaterial();
   for (const [x, z, R] of [[0.02, 0.02, 1.15], [0.95, 0.4, 0.7], [-0.95, -0.35, 0.75], [0.4, -1.0, 0.6], [-0.6, 0.95, 0.6], [1.7, -0.55, 0.42], [-1.7, 0.5, 0.42]]) { const s = new Sheet(64, 22, (a, v, _t, o) => { const X = x + cos(a * TAU) * R * v, Z = z + sin(a * TAU) * R * v; o.set(X, ground(X, Z) + 0.008, Z); }, none).geo, uv: number[] = []; for (let i = 0; i <= 64; i++) for (let j = 0; j <= 22; j++) uv.push(i / 64, j / 22); s.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geos.push(s); }
   const bm = skin({ color: '#a5a498', opacity: 0.99, edge: 0, rough: 0.95, spec: 0.1, side: DS, bump: 0.006, bumpScale: 40 }); bm.polygonOffset = true; bm.polygonOffsetFactor = -3; bm.polygonOffsetUnits = -10; bm.defines = { ...bm.defines, USE_UV: '' }; const old = bm.onBeforeCompile;
-  bm.onBeforeCompile = (s, rr) => { old.call(bm, s, rr); s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', `float e=f3(vec3(vL.xz*2.3,1.))*.50+f3(vec3(vL.xz*8.,4.))*.32+n3(vec3(vL.x*60.,vL.z*22.,2.))*.18; float al=smoothstep(.44,.66,e+.20*(1.-vUv.y)-.04)*smoothstep(1.,.70,vUv.y);
-    float og=smoothstep(.46,.62,f3(vec3(vL.xz*1.7+7.,9.))); diffuseColor.rgb=mix(vec3(.10,.085,.065),mix(diffuseColor.rgb,vec3(.46,.24,.075),og*.75),smoothstep(.05,.55,al)); diffuseColor.a=al*.78;`); }; bm.customProgramCacheKey = () => 'bacmat3';
+  bm.onBeforeCompile = (s, rr) => { old.call(bm, s, rr); s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', `float e=f3(vec3(vL.xz*2.3,1.))*.50+f3(vec3(vL.xz*8.,4.))*.32+n3(vec3(vL.x*60.+.7*sin(uTime*.55+vL.z*9.),vL.z*22.,2.+uTime*.10))*.18; /* loose filaments stir */ float al=smoothstep(.44,.66,e+.20*(1.-vUv.y)-.04)*smoothstep(1.,.70,vUv.y);
+    float og=smoothstep(.46,.62,f3(vec3(vL.xz*1.7+7.,9.))); diffuseColor.rgb=mix(vec3(.10,.085,.065),mix(diffuseColor.rgb,vec3(.46,.24,.075),og*.75),smoothstep(.05,.55,al)); diffuseColor.a=al*.78;`); }; bm.customProgramCacheKey = () => 'bacmat4';
   const mat = new THREE.Mesh(mergeGeometries(geos), bm); mat.receiveShadow = true; root.add(mat);
   for (const [x, z, s, k] of [[-1.9, -1.15, 0.50, 1], [2.05, 0.35, 0.34, 2], [1.0, -1.95, 0.62, 3], [-1.35, 1.5, 0.16, 4], [1.45, 1.05, 0.10, 5], [0.2, 1.35, 0.06, 6], [-2.3, 0.2, 0.2, 7]]) { const m = crag(k, s * 1.35, s * 0.72, s, site.rock, low ? 14 : 30); m.position.set(x, ground(x, z) + s * 0.10, z); m.rotation.y = k; root.add(m); }
-  return { root, labelY: 0.42, focus: V(0, 0.05, 0), radius: 0.9, glows: false, update() {} };
+  // Seeping fluid lifts fine flecks off the mats in a few wavering threads.
+  const vents = [[0.10, 0.15], [-0.35, -0.10], [0.42, -0.22], [0.85, 0.42], [-0.80, -0.30], [0.30, -0.85], [-0.52, 0.80]], rise = Array.from({ length: low ? 90 : 230 }, (_, i) => { const [x, z] = vents[i % vents.length], a = r() * TAU, d = 0.09 * sqrt(r()), X = x + cos(a) * d, Z = z + sin(a) * d; return { x: X, y: ground(X, Z) + 0.01, z: Z, ph: r(), v: 0.05 + 0.05 * r(), h: 0.30 + 0.45 * r(), w: (i % vents.length) * 1.7, a }; }), seep = new Motes(rise.length, () => 0.0035 + 0.0065 * pow(r(), 3), '#dfe4d6', 0.55); root.add(seep.mesh);
+  const M = new THREE.Matrix4(), S = V();
+  return { root, labelY: 0.42, focus: V(0, 0.05, 0), radius: 0.9, glows: false, update(t) {
+    rise.forEach((q, i) => { const k = (q.ph + t * q.v) % 1, y = k * q.h, w = 0.02 + 0.16 * k; seep.set(i, q.x + w * sin(t * 0.6 - y * 7 + q.w) + 0.012 * sin(t * 1.9 + q.a), q.y + y, q.z + w * 0.7 * cos(t * 0.47 - y * 6 + q.w) + 0.012 * cos(t * 1.6 + q.a), smooth(k, 0, 0.12) * pow(1 - k, 1.3)); }); seep.flush();
+    // Siphons draw in and out, each on its own rhythm.
+    flesh.forEach((q, i) => { const b = sin(t * 0.7 + i * 2.4), k = q.s as number; soft.setMatrixAt(i, M.compose(q.p, q.q!, S.set(k * (1 + 0.16 * b), k * (1 - 0.07 * b), k * (1 - 0.07 * b)))); }); soft.instanceMatrix.needsUpdate = true; } };
 }
 
 function coral(site: Site): Model {
@@ -200,14 +238,14 @@ function coral(site: Site): Model {
   const gy = ground(0, 0), base = crag(8, 0.62, 0.34, 0.5, site.rock, low ? 18 : 44); base.position.set(0, gy + 0.06, 0); root.add(base); base.updateMatrixWorld(true);
   const ray = new THREE.Raycaster(), top = (x: number, z: number) => { ray.set(V(x, gy + 3, z), V(0, -1, 0)); return ray.intersectObject(base, false)[0]?.point.y ?? ground(x, z); };
   grow(V(0.02, top(0.02, 0) - 0.03, 0), V(0.05, 1, 0), 0.34, 0.052, low ? 4 : 6, low ? 4 : 6); grow(V(-0.26, top(-0.26, 0.1) - 0.02, 0.1), V(-0.45, 1, 0.1).normalize(), 0.16, 0.024, low ? 3 : 4, low ? 3 : 4);
-  const cm = skin({ color: '#ffffff', tint: '#d8a093', mottle: 0.26, mottleScale: 34, rough: 0.74, spec: 0.22, bump: 0.004, bumpScale: 70, sheen: 0.12, sheenColor: '#ffb0a8', through: 0.06, vertexColors: true }), fan = new THREE.Group(); root.add(fan);
-  fan.add(new THREE.Mesh(mergeGeometries(geos), cm), instances(new THREE.IcosahedronGeometry(1, 0).scale(1.3, 1, 1), skin({ color: '#a8463f', rough: 0.6, through: 0.14 }), polyps));
+  const sway: [number, number] = [0.050, gy + 0.25], cm = skin({ color: '#ffffff', tint: '#d8a093', mottle: 0.26, mottleScale: 34, rough: 0.74, spec: 0.22, bump: 0.004, bumpScale: 70, sheen: 0.12, sheenColor: '#ffb0a8', through: 0.06, vertexColors: true, sway }), fan = new THREE.Group(); root.add(fan);
+  fan.add(new THREE.Mesh(mergeGeometries(geos), cm), instances(new THREE.IcosahedronGeometry(1, 0).scale(1.3, 1, 1), skin({ color: '#a8463f', rough: 0.6, through: 0.14, sway }), polyps));
   for (const [x, z, s, k] of [[-0.95, 0.35, 0.26, 9], [0.95, 0.35, 0.20, 10], [1.35, -0.75, 0.42, 11], [-1.35, -0.6, 0.46, 12], [0.6, 0.85, 0.08, 13], [-0.4, 0.95, 0.06, 14]]) { const m = crag(k, s * 1.3, s * 0.7, s, site.rock, low ? 12 : 26); m.position.set(x, ground(x, z) + s * 0.08, z); m.rotation.y = k; root.add(m); }
   return { root, labelY: gy + 1.78, focus: V(0, gy + 0.92, 0), radius: 0.80, glows: false, update(t) { fan.rotation.z = 0.007 * sin(t * 0.4); fan.rotation.x = 0.006 * sin(t * 0.31 + 1); } };
 }
 
 function siphonophore(low: boolean): Model {
-  const root = new THREE.Group(), r = rng(31), X = V(1, 0, 0), path = (u: number, t: number, o: THREE.Vector3) => o.set(1.02 - u * 2.2 + 0.10 * u * u, 0.34 - u * 0.62 + 0.13 * sin(u * 4.6 - t * 0.42) * u, 0.16 * sin(u * 4 - t * 0.33) * u);
+  const root = new THREE.Group(), r = rng(31), X = V(1, 0, 0), path = (u: number, t: number, o: THREE.Vector3) => o.set(1.02 - u * 2.2 + 0.10 * u * u, 0.34 - u * 0.62 + 0.17 * sin(u * 4.6 - t * 0.62) * (0.15 + 0.85 * u), 0.20 * sin(u * 4 - t * 0.48) * (0.15 + 0.85 * u));
   const frame = (u: number, t: number, p: THREE.Vector3, T: THREE.Vector3, N: THREE.Vector3, B: THREE.Vector3) => { path(max(0, u - 0.01), t, p); path(u + 0.01, t, T); T.sub(p).normalize(); path(u, t, p); N.set(-T.y, T.x, 0).normalize(); B.crossVectors(T, N); };
   const stem = new Tube(90, 7, (t) => 0.0125 * (1 - 0.45 * t) * smooth(t, -0.02, 0.03), skin({ color: '#c04a1c', through: 0.30, rough: 0.4 })); root.add(stem.mesh);
   // Gas float at the front, amber with a darker cap.
@@ -225,10 +263,10 @@ function siphonophore(low: boolean): Model {
   // Bioluminescent specks on a few tentacle tips.
   const gm = glowMat('#ff7a4a', 0.9), dots = tents.slice(0, 7).map(() => { const d = glowing(ball(0.0045, gm, 0, 0, 0, 6)); root.add(d); return d; });
   const p = V(), T = V(), N = V(), B = V(), d = V(), q = V(), S = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
-  const scatterOn = (im: THREE.InstancedMesh, list: typeof zs, t: number, wide: number) => { list.forEach((z, i) => { frame(z.u, t, p, T, N, B); d.copy(N).multiplyScalar(cos(z.a) * wide).addScaledVector(B, sin(z.a) * wide).addScaledVector(T, z.b + 0.10 * sin(t * 1.1 + i)).normalize(); const k = z.s * (1 - 0.35 * smooth(z.u, 0.85, 1)) * (0.6 + 0.4 * smooth(z.u, 0.43, 0.52)); im.setMatrixAt(i, M.compose(p, Q.setFromUnitVectors(X, d), S.set(k, k, k))); }); im.instanceMatrix.needsUpdate = true; };
-  return { root, labelY: 0.66, focus: V(-0.08, 0.03, 0), radius: 1.15, glows: true, update(t) {
+  const scatterOn = (im: THREE.InstancedMesh, list: typeof zs, t: number, wide: number) => { list.forEach((z, i) => { frame(z.u, t, p, T, N, B); d.copy(N).multiplyScalar(cos(z.a) * wide).addScaledVector(B, sin(z.a) * wide).addScaledVector(T, z.b + 0.17 * sin(t * 1.1 - z.u * 9 + i)).normalize(); const k = z.s * (1 - 0.35 * smooth(z.u, 0.85, 1)) * (0.6 + 0.4 * smooth(z.u, 0.43, 0.52)); im.setMatrixAt(i, M.compose(p, Q.setFromUnitVectors(X, d), S.set(k, k, k))); }); im.instanceMatrix.needsUpdate = true; };
+  return { root, labelY: 0.66, focus: V(-0.08, 0.03, 0), radius: 1.15, glows: true, rove: hover(0.34, 0.06, 0.30, 0.10, 0.05, 0.22), update(t) {
     stem.update((u, o) => { path(u, t, o); }); frame(0, t, p, T, N, B); float.position.copy(p).addScaledVector(T, -0.015); float.quaternion.setFromUnitVectors(X, d.copy(T).negate());
-    bells.forEach((g, i) => { const u = 0.030 + i * 0.0215; frame(u, t, p, T, N, B); const s = i % 2 ? 1 : -1; d.copy(N).multiplyScalar(s * 0.86).addScaledVector(T, 0.50).addScaledVector(B, i % 4 < 2 ? 0.14 : -0.14).normalize(); g.position.copy(p).addScaledVector(d, 0.008); g.quaternion.setFromUnitVectors(X, d); const k = 1 + 0.09 * sin(t * 2.4 - i * 0.55), z = 0.62 + 0.42 * smooth(i, 0, 6); g.scale.set(z / sqrt(k), z * k, z * k); });
+    bells.forEach((g, i) => { const u = 0.030 + i * 0.0215; frame(u, t, p, T, N, B); const s = i % 2 ? 1 : -1; d.copy(N).multiplyScalar(s * 0.86).addScaledVector(T, 0.50).addScaledVector(B, i % 4 < 2 ? 0.14 : -0.14).normalize(); g.position.copy(p).addScaledVector(d, 0.008); g.quaternion.setFromUnitVectors(X, d); const b = t * 2.2 - i * 0.60, k = 1 + 0.13 * sin(b + 0.5 * sin(b)), z = 0.62 + 0.42 * smooth(i, 0, 6); g.scale.set(z / sqrt(k), z * k, z * k); });
     scatterOn(zoo, zs, t, 0.85); scatterOn(leaf, ls, t, 1.0); let n = 0;
     tents.forEach((k, i) => { path(k.u, t, p); const f = (u: number, o: THREE.Vector3) => o.set(p.x - u * 0.22 * k.l + 0.07 * sin(u * 6 - t * 0.7 + k.a) * u, p.y - u * k.l, p.z + sin(k.a) * 0.24 * u + 0.06 * cos(u * 5 - t * 0.5 + k.a) * u); k.t.update((u, o) => { f(u, o); }); for (let j = 0; j < NS; j++) { f(0.16 + j * 0.092, q); const l = 0.035 + 0.02 * sin(j * 2.3 + i); side.setMatrixAt(n++, M.compose(q, Q.setFromAxisAngle(d.set(0, 0, 1), -0.5 + 0.2 * sin(t * 0.8 + j)), S.set(l, l, l))); } if (dots[i]) { f(0.99, q); dots[i].position.copy(q); } }); side.instanceMatrix.needsUpdate = true; } };
 }
@@ -252,31 +290,60 @@ function octopus(site: Site): Model {
   // Large dark eyes, each inside a raised ring of skin, with a horizontal slit pupil.
   const lid = skin({ color: '#5c4751', tint: '#38262f', mottle: 0.5, mottleScale: 14, rough: 0.55, bump: 0.003, bumpScale: 50 }), eyeM = new THREE.MeshPhysicalMaterial({ color: '#0d1116', roughness: 0.10, clearcoat: 1, sheen: 0.12, sheenColor: new THREE.Color('#6f8fb0') });
   for (const s of [1, -1]) { const e = new THREE.Group(); e.position.set(0.088, 0.045, s * 0.135 - 0.02); e.rotation.y = -s * 0.75; const m = ball(0.064, lid, -0.022, 0, 0, 32), eye = ball(0.037, eyeM, 0.016, 0.002, 0, 32), pu = ball(0.030, wetBlack(), 0.0245, 0.002, 0, 24), ring = new THREE.Mesh(new THREE.TorusGeometry(0.0375, 0.0105, 14, 44), lid), brow = ball(0.036, lid, 0.006, 0.032, 0, 24); m.scale.set(0.8, 0.98, 1.05); pu.scale.set(1, 0.30, 0.86); ring.rotation.y = PI / 2; ring.position.set(0.026, 0.002, 0); ring.scale.set(1.06, 0.88, 1); brow.scale.set(1, 0.42, 1.25); e.add(m, eye, pu, ring, brow); e.scale.setScalar(0.88); body.add(e); }
-  const armAt = (a: number, l: number, c: number, u: number, t: number, o: THREE.Vector3) => { const aa = a + c * (pow(u, 1.8) * 1.7 + 1.5 * pow(max(0, u - 0.62), 1.5) * 4) + 0.02 * sin(t * 0.4 + a * 3 + u * 4) * u, R = 0.09 + u * l * (1 - 0.18 * u), y = cy - 0.10 + sin(aa) * R * 0.9, z = cos(aa) * R; o.set(at(y, z) + 0.055 * (1 - u * 0.75) + 0.06 * exp(-u * 6), y, z); };
-  const angs = [-0.22, 0.38, -0.80, -1.28, -1.86, -2.36, 2.78, -2.92], curl = [1.0, 0.8, 0.85, 0.5, -0.5, -0.85, -0.8, -1.0], thick = (t: number) => 0.074 * pow(1 - t, 0.80) + 0.0045, arms: { t: Tube; a: number; l: number; c: number }[] = [], suck: Inst[] = [], aw: Inst[] = [], o = V(), o2 = V();
+  const armAt = (a: number, l: number, c: number, u: number, t: number, o: THREE.Vector3) => { const aa = a + c * (pow(u, 1.8) * 1.7 + 1.5 * pow(max(0, u - 0.62), 1.5) * 4 * (1 + 0.30 * sin(t * 0.42 + a * 2.3))) + 0.028 * sin(t * 0.4 + a * 3 + u * 4) * u, R = 0.09 + u * l * (1 - 0.18 * u), y = cy - 0.10 + sin(aa) * R * 0.9, z = cos(aa) * R; o.set(at(y, z) + 0.055 * (1 - u * 0.75) + 0.06 * exp(-u * 6), y, z); };
+  const angs = [-0.22, 0.38, -0.80, -1.28, -1.86, -2.36, 2.78, -2.92], curl = [1.0, 0.8, 0.85, 0.5, -0.5, -0.85, -0.8, -1.0], thick = (t: number) => 0.074 * pow(1 - t, 0.80) + 0.0045, arms: { t: Tube; a: number; l: number; c: number }[] = [], suck: { i: number; u: number }[] = [], aw: { i: number; u: number; b: number; s: number }[] = [], o = V(), o2 = V(), blank = (n: number): Inst[] => Array.from({ length: n }, () => ({ p: V(), s: 1 }));
   angs.forEach((a, i) => { const l = 0.66 + (i % 3) * 0.11, tb = new Tube(low ? 30 : 56, low ? 9 : 16, (t) => thick(t) * (1 + 0.05 * noise(t * 30, i)), pale); root.add(tb.mesh); arms.push({ t: tb, a, l, c: curl[i] });
-    for (let k = 4; k < 46; k++) { const u = k / 50; armAt(a, l, curl[i], u, 0, o); armAt(a, l, curl[i], u + 0.01, 0, o2); const T = o2.sub(o).normalize(), S = V(1, 0, 0).cross(T).normalize().multiplyScalar(curl[i] > 0 ? 1 : -1), R = thick(u); suck.push({ p: o.clone().addScaledVector(S, R * 0.90).add(V(R * 0.30, 0, 0)), q: new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(0.34, 0, 0).add(S).normalize()), s: R * 0.34 }); }
-    for (let k = 0; k < (low ? 24 : 60); k++) { const u = r() * 0.8, b = (r() - 0.5) * 2.4, R = thick(u); armAt(a, l, curl[i], u, 0, o); aw.push({ p: o.clone().add(V(cos(b) * R * 0.99, sin(b) * R * 0.7, sin(b) * R * 0.7)), s: 0.0028 + r() * 0.0036 }); } });
-  root.add(instances(new THREE.TorusGeometry(0.72, 0.34, 7, 14), skin({ color: '#ab939a', tint: '#7a626c', mottle: 0.4, mottleScale: 2, rough: 0.42, spec: 0.5 }), suck), instances(new THREE.SphereGeometry(1, 7, 5), skin({ color: '#7d656f', rough: 0.7 }), aw));
+    for (let k = 4; k < 46; k++) suck.push({ i, u: k / 50 }); for (let k = 0; k < (low ? 24 : 60); k++) aw.push({ i, u: r() * 0.8, b: (r() - 0.5) * 2.4, s: 0.0028 + r() * 0.0036 }); });
+  const cups = instances(new THREE.TorusGeometry(0.72, 0.34, 7, 14), skin({ color: '#ab939a', rough: 0.42, spec: 0.5 }), blank(suck.length)), bumps = instances(new THREE.SphereGeometry(1, 7, 5), skin({ color: '#7d656f', rough: 0.7 }), blank(aw.length)); root.add(cups, bumps);
+  // Suckers and warts ride the arms.
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(), K = V(), D = V(), Xa = V(1, 0, 0), Za = V(0, 0, 1);
+  const dress = (t: number) => {
+    suck.forEach((e, k) => { const { a, l, c } = arms[e.i], R = thick(e.u); armAt(a, l, c, e.u, t, o); armAt(a, l, c, e.u + 0.01, t, o2); S.copy(Xa).cross(o2.sub(o).normalize()).normalize().multiplyScalar(c > 0 ? 1 : -1); D.set(0.34, 0, 0).add(S).normalize(); o.addScaledVector(S, R * 0.90); o.x += R * 0.30; cups.setMatrixAt(k, M.compose(o, Q.setFromUnitVectors(Za, D), K.setScalar(R * 0.34))); });
+    Q.identity(); aw.forEach((e, k) => { const { a, l, c } = arms[e.i], R = thick(e.u); armAt(a, l, c, e.u, t, o); o.x += cos(e.b) * R * 0.99; o.y += sin(e.b) * R * 0.7; o.z += sin(e.b) * R * 0.7; bumps.setMatrixAt(k, M.compose(o, Q, K.setScalar(e.s))); }); cups.instanceMatrix.needsUpdate = bumps.instanceMatrix.needsUpdate = true;
+  };
   // Webbing stretched between the arm bases.
   const web = new Sheet(low ? 48 : 88, 12, (a, v, t, p) => { const aa = -PI * 1.10 + a * PI * 1.36, R = 0.05 + v * 0.30 * (1 - 0.20 * abs(sin(a * 12))), y = cy - 0.09 + sin(aa) * R, z = cos(aa) * R; p.set(at(y, z) + 0.115 - v * 0.085 + 0.004 * sin(t * 1.1) * (1 - v) + 0.006 * sin(a * 60) * v, y, z); }, skin({ color: '#5a454f', tint: '#33222b', mottle: 0.5, mottleScale: 9, side: DS, rough: 0.56, bump: 0.004, bumpScale: 26, through: 0.08 })); root.add(web.mesh);
   // About 160 pear-shaped eggs glued to the rock beneath her, partly covered by arms.
   const eg = loft([[-0.5, 0, 0], [-0.43, 0.13, 0.13], [-0.12, 0.225, 0.225], [0.2, 0.15, 0.15], [0.44, 0.04, 0.04], [0.62, 0.012, 0.012]], 24, 18), eggs: Inst[] = [], yolk: Inst[] = []; let guard = 0;
   while (eggs.length < 160 && guard++ < 12000) { const a = r() * TAU, d = sqrt(r()), y = cy - 0.41 + sin(a) * d * 0.20, z = 0.02 + cos(a) * d * 0.36; if (eggs.some((e) => (e.p.y - y) ** 2 + (e.p.z - z) ** 2 < 0.00074)) continue; const p = V(at(y, z) + 0.022, y, z), qq = euler((r() - 0.5) * 0.5, (r() - 0.5) * 0.7, 1.95 + (r() - 0.5) * 0.5), s = 0.060 + r() * 0.012; eggs.push({ p, q: qq, s }); yolk.push({ p: p.clone().add(V(-0.12, 0, 0).applyQuaternion(qq).multiplyScalar(s)), q: qq, s: V(s * 0.20, s * 0.14, s * 0.14) }); }
   const em = instances(eg, skin({ color: '#b5a88c', opacity: 0.42, edge: 0.45, edgePower: 1.6, rough: 0.22, spec: 0.7, through: 0.55 }), eggs); em.renderOrder = 6; root.add(instances(new THREE.SphereGeometry(1, 12, 9), skin({ color: '#b48a58', rough: 0.5, through: 0.4 }), yolk), em);
-  return { root, labelY: cy + 0.80, focus: V(fx + 0.12, cy - 0.02, 0), radius: 0.72, glows: false, update(t) { arms.forEach((a) => a.t.update((u, p) => armAt(a.a, a.l, a.c, u, t, p))); web.update(t); const b = 1 + 0.020 * sin(t * 0.9); mantle.scale.set(1, b, b); } };
+  return { root, labelY: cy + 0.80, focus: V(fx + 0.12, cy - 0.02, 0), radius: 0.72, glows: false, update(t) { arms.forEach((a) => a.t.update((u, p) => armAt(a.a, a.l, a.c, u, t, p))); dress(t); web.update(t); const a = t * 0.85, b = 0.042 * sin(a + 0.45 * sin(a)); /* fills slowly, empties faster */ mantle.scale.set(1 + 0.3 * b, 1 + b, 1 + b); mw.rotation.z = 0.018 * sin(t * 0.31); } };
 }
 
 function phantom(low: boolean): Model {
-  const root = new THREE.Group(), wine = (c: string, op: number, e: number, o: Partial<Parameters<typeof skin>[0]> = {}) => skin({ color: c, tint: '#1d0507', mottle: 0.45, mottleScale: 1.9, opacity: op, edge: e, edgePower: 2.0, side: DS, rough: 0.55, spec: 0.16, through: 0.20, sheen: 0.12, sheenColor: '#c87850', ...o });
-  // Broad, hat-like bell. The rim lags behind the crown as it pulses.
-  const bell = new Sheet(low ? 72 : 128, low ? 26 : 40, (a, v, t, o) => { const p = sin(t * 0.72 - v * 1.4), th = a * TAU, c = cos(th), s = sin(th), hang = smooth(v, 0.62, 1), R = 0.80 * pow(max(0, sin(min(1, v * 1.04) * PI * 0.5)), 0.94) * (1 + 0.065 * p * v - 0.085 * hang) * (1 + 0.030 * noise3(c * 2.2, s * 2.2, v * 1.5 + 3) + 0.010 * sin(th * 20) * hang); o.set(c * R, 0.47 * (1 - pow(v, 1.8)) - 0.20 * hang + 0.045 * p * v + 0.022 * noise3(c * 3, s * 3, t * 0.08) * v - 0.016 * abs(sin(th * 10)) * smooth(v, 0.9, 1), s * R); }, wine('#5c1c17', 0.52, 0.42, { streaks: [9, 0.55] }), true); bell.mesh.renderOrder = 7; root.add(bell.mesh);
-  const under = new Sheet(64, 18, (a, v, t, o) => { const th = a * TAU, p = sin(t * 0.72 - 1.2), R = 0.68 * v * (1 + 0.05 * p); o.set(cos(th) * R, 0.10 - 0.20 * v * v + 0.045 * cos(th * 4) * v * (1 - v * 0.5) + 0.03 * p, sin(th) * R); }, wine('#3a0f0e', 0.55, 0.2, { streaks: [6, 0.5], spec: 0.05 }), true); under.mesh.renderOrder = 6; root.add(under.mesh);
-  // Four oral arms: broad ruffled ribbons many bell-widths long, thicker along the middle, folding slowly as they trail.
-  const arms = [0, 1, 2, 3].map((i) => { const L = 5.6 + i * 0.5, s = new Sheet(low ? 120 : 220, low ? 10 : 14, (u, v, t, o) => {
-      const th = i * PI / 2 + 0.6, w = (0.40 * pow(1 - u, 0.55) + 0.05) * (0.34 + 0.66 * smooth(u, 0, 0.10)) * (1 + 0.22 * noise3(u * 9, i * 7, 1)), tw = th + 0.5 + u * (2.2 + i * 0.6) + 0.9 * noise3(u * 4, i * 3, t * 0.05) + 0.30 * sin(t * 0.2 + i + u * 4), e = v - 0.5, e2 = 4 * e * e, ruf = e2 * (0.050 * sin(u * (52 + i * 6) - t * 0.8 + i + 3 * noise3(u * 10, i, 2)) + 0.022 * sin(u * (118 + i * 9) + i)) * (e > 0 ? 1 : -1) * (1 - 0.45 * u) * smooth(u, 0.02, 0.10), fold = 0.10 * (1 - e2) * sin(u * 11 + i * 2 + t * 0.15) * w;
-      const sx = 0.55 * u * sin(u * 4.6 - t * 0.36 + i * 1.7), sz = 0.45 * u * sin(u * 3.7 - t * 0.29 + i * 2.6), n = ruf + fold; return o.set(cos(th) * (0.12 + 0.34 * u) + sx + cos(tw) * w * e - 1.5 * u * u + n * sin(tw), 0.0 - u * L * 0.86 + ruf * 0.5, sin(th) * (0.12 + 0.34 * u) + sz + sin(tw) * w * e - n * cos(tw)); }, wine('#5e1d16', 0.36, 0.50, { through: 0.24 })); s.mesh.renderOrder = 5; root.add(s.mesh); return s; });
-  return { root, labelY: 0.60, focus: V(-0.05, -0.25, 0), radius: 0.9, glows: false, update(t) { bell.update(t); under.update(t); arms.forEach((a) => a.update(t)); root.rotation.z = -0.20 + 0.03 * sin(t * 0.22); } };
+  const root = new THREE.Group(), tissue = (c: string, op: number, e: number, o: Partial<Parameters<typeof skin>[0]> = {}) => skin({ color: c, tint: '#3a0b0a', mottle: 0.30, mottleScale: 1.7, opacity: op, edge: e, edgePower: 1.9, side: DS, rough: 0.42, spec: 0.30, through: 0.62, sheen: 0.25, sheenColor: '#ffb08a', vertexColors: true, ...o });
+  /** Shade a sheet by its v coordinate: brightness and opacity. */
+  const shade = (s: Sheet, nu: number, nv: number, f: (v: number, u: number) => [number, number]) => { const c: number[] = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const [b, a] = f(j / nv, i / nu); c.push(b, b * (0.92 + 0.08 * b), b * (0.90 + 0.10 * b), a); } s.geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); return s; };
+  /** One swimming beat, -1 open to 1 squeezed: a quick squeeze and a slow refill. The lag runs from crown to rim. */
+  const beat = (t: number, lag: number) => { const a = t * 0.78 - lag; return sin(a + 0.5 * sin(a)); };
+  // A smooth, rounded dome of thin tissue. The rim curls under, follows the crown late, and carries slow waves around itself.
+  const dome = (R0: number, H: number, sweep: number) => (a: number, v: number, t: number, o: THREE.Vector3) => {
+    const th = a * TAU, c = cos(th), s = sin(th), p = beat(t, v * 1.25), f = v * sweep, rim = smooth(v, 0.72, 1), vv = v * v;
+    const R = R0 * sin(f) * (1 - 0.075 * p * vv + 0.022 * noise3(c * 1.4, s * 1.4, v * 1.2 + t * 0.05) * v) + vv * 0.022 * sin(th * 3 - t * 0.33) + 0.010 * rim * sin(th * 16);
+    return o.set(c * R, H * cos(f) + 0.055 * p * (0.35 - vv) + vv * 0.034 * sin(th * 2 + t * 0.41) + 0.012 * rim * cos(th * 16) , s * R);
+  };
+  const nu = low ? 72 : 128, nv = low ? 28 : 44, bell = shade(new Sheet(nu, nv, dome(0.84, 0.54, 1.86), tissue('#ab3a28', 0.32, 0.62, { streaks: [8, 0.45] }), true), nu, nv, (v) => [0.80 + 0.55 * smooth(v, 0.72, 0.96), 1.05 - 0.25 * smooth(v, 0.15, 0.6) + 0.35 * smooth(v, 0.80, 0.97)]); bell.mesh.renderOrder = 8; root.add(bell.mesh);
+  // Inner wall and the dense stomach at its centre, seen through the dome.
+  const under = shade(new Sheet(64, 20, dome(0.73, 0.36, 1.62), tissue('#7d2219', 0.26, 0.26, { streaks: [6, 0.40], spec: 0.1 }), true), 64, 20, (v) => [1, 1.25 - 0.7 * v]); under.mesh.position.y = 0.02; under.mesh.renderOrder = 6; root.add(under.mesh);
+  const hub = shade(new Sheet(56, 20, (a, v, t, o) => { const th = a * TAU, p = beat(t, 0.4), R = sin(v * PI * 0.93 + 0.02) * (0.250 + 0.055 * cos(th * 4 - 2.2)) * (1 - 0.05 * p); o.set(cos(th) * R, 0.13 + 0.20 * cos(v * PI * 0.93) + 0.03 * p, sin(th) * R); }, tissue('#8c2219', 0.72, 0.25), true), 56, 20, (v) => [1.1 - 0.3 * v, 1]); hub.mesh.renderOrder = 5; root.add(hub.mesh);
+  // Four oral arms: long, smooth ribbons with a firm middle and thin frilled margins. Each trails on its own slow travelling wave.
+  const au = low ? 130 : 230, av = low ? 10 : 14, arms = [0, 1, 2, 3].map((i) => {
+    const th = i * PI / 2 + 0.55, L = [6.4, 5.5, 6.0, 5.1][i], q = V(), q2 = V(), T = V(), W = V(), N = V(); let lu = -1, lt = NaN, w = 0, fr = 0;
+    const mid = (u: number, t: number, o: THREE.Vector3) => {
+      const g = smooth(u, 0, 0.16) * (0.10 + 0.72 * u), out = 0.10 + 0.24 * smooth(u, 0, 0.30) + 0.26 * u, k = smooth(u, 0.08, 0.35);
+      return o.set(cos(th) * out + g * 0.62 * sin(u * 6.2 - t * 0.46 + i * 1.9) + 0.045 * k * sin(u * 15 - t * 0.95 + i) - 0.95 * pow(u, 1.6), 0.02 - u * L * 0.88 + 0.045 * beat(t, 0.8) * (1 - u) + 0.10 * k * sin(u * 5 - t * 0.38 + i * 2.2), sin(th) * out + g * 0.55 * sin(u * 5.3 - t * 0.37 + i * 2.6) + 0.045 * k * cos(u * 13 - t * 0.82 + i));
+    };
+    const s = new Sheet(au, av, (u, v, t, o) => {
+      if (u !== lu || t !== lt) { // one frame per cross-section: T along the arm, W across the ribbon, N out of it
+        lu = u; lt = t; mid(max(0, u - 0.006), t, q2); mid(u + 0.006, t, T); T.sub(q2).normalize(); mid(u, t, q); const tw = th + PI / 2 + 1.15 * sin(u * 3.4 + i * 1.3 - t * 0.16) + 0.9 * u; W.set(cos(tw), 0, sin(tw)); W.addScaledVector(T, -W.dot(T)).normalize(); N.crossVectors(T, W);
+        w = 0.215 * (0.42 + 0.58 * smooth(u, 0, 0.15)) * pow(1 - u, 0.62) + 0.012; fr = smooth(u, 0.03, 0.14) * (1 - 0.55 * u);
+      }
+      const e = v * 2 - 1, e2 = e * e, sg = e < 0 ? -1 : 1, frill = e2 * e2 * fr * (0.040 * sin(u * 74 - t * 1.15 + sg * 1.4 + i) + 0.020 * sin(u * 131 - t * 1.7 + sg + i * 2)), cup = w * 0.34 * (e2 - 0.3) * sin(u * 7 + i * 1.7 - t * 0.22);
+      o.copy(q).addScaledVector(W, e * w * (1 + 0.10 * e2 * sin(u * 37 - t * 0.7 + sg * 2))).addScaledVector(N, frill + cup);
+    }, tissue('#a33524', 0.38, 0.46, { mottle: 0.5, mottleScale: 3, through: 0.52 }));
+    shade(s, au, av, (v, u) => { const e = abs(v * 2 - 1); return [0.72 + 0.62 * smooth(e, 0.35, 0.95), (1.45 - 0.85 * smooth(e, 0.20, 0.90)) * (1 - 0.35 * u)]; }); s.mesh.renderOrder = 4; root.add(s.mesh); return s;
+  });
+  return { root, labelY: 0.66, focus: V(-0.05, -0.10, 0), radius: 0.9, glows: false, rove: hover(0.16, 0.10, 0.16, 0.12, 0.03, 0.17), update(t) { bell.update(t); under.update(t); hub.update(t); arms.forEach((a) => a.update(t)); root.rotation.z = -0.16 + 0.04 * sin(t * 0.22); } };
 }
 
 /** Skin that returns almost no light. Only a trace of sheen at grazing angles gives the body away. */
@@ -287,7 +354,7 @@ const fang = () => new Tube(7, 6, (t) => 0.075 * pow(1 - t, 0.8) + 0.002, new TH
 
 function dragonfish(low: boolean): Model {
   // Modelled on Idiacanthus antrostomus: eel-thin, faintly banded, with a blunt head and long uneven fangs.
-  const root = new THREE.Group(), w: [number, number, number, number] = [0.085, 3.3, 1.4, 0.45], sw = (x: number) => 0.085 * sin((x - 0.35) * 2.5) * smooth(-x, -0.45, 0.7), black = ultraBlack({ color: '#0b0706', tint: '#3a2a20', mottle: 0.2, mottleScale: 5, bands: [15, 0.42], rough: 0.62, spec: 0.30, sheen: 0.22, bump: 0.0016, bumpScale: 40, wave: w });
+  const root = new THREE.Group(), bend = { value: 0 }, w: [number, number, number, number] = [0.085, 3.3, 1.4, 0.45], sw = (x: number) => 0.085 * sin((x - 0.35) * 2.5) * smooth(-x, -0.45, 0.7), black = ultraBlack({ color: '#0b0706', tint: '#3a2a20', mottle: 0.2, mottleScale: 5, bands: [15, 0.42], rough: 0.62, spec: 0.30, sheen: 0.22, bump: 0.0016, bumpScale: 40, wave: w, bend });
   const half = (x: number) => 0.055 * pow(smooth(x, -1.75, 0.2), 0.7) + 0.003, prof: [number, number, number, number][] = []; for (let i = 0; i <= 14; i++) { const x = -1.46 + (i / 14) * 1.94; prof.push([x, half(x), half(x) * 0.72, sw(x)]); }
   root.add(new THREE.Mesh(loft([...prof, [0.56, 0.066, 0.052, 0.002], [0.65, 0.086, 0.070, 0.010], [0.74, 0.092, 0.076, 0.018], [0.83, 0.074, 0.070, 0.026], [0.895, 0.048, 0.054, 0.027], [0.930, 0.022, 0.030, 0.022], [0.938, 0, 0, 0.020]], low ? 110 : 200, low ? 22 : 34), black));
   const head = ultraBlack({ color: '#0d0807', tint: '#2b1d16', rough: 0.55, spec: 0.35, bump: 0.002, bumpScale: 40 }), jaw = new THREE.Group(); jaw.position.set(0.62, -0.042, 0); root.add(jaw);
@@ -300,16 +367,16 @@ function dragonfish(low: boolean): Model {
   for (const s of [1, -1]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.0045, 10, 28), head); rim.position.set(0.800, 0.050, s * 0.0635); rim.rotation.set(-s * 0.35, 0, 0); const pu = ball(0.0095, wetBlack(), 0.802, 0.053, s * 0.0735, 14); pu.scale.z = 0.6; root.add(ball(0.0185, eyeM, 0.800, 0.049, s * 0.0585, 22), rim, pu, glowing(ball(0.0052, glowMat('#6fb8ff', 1.0), 0.752, 0.020, s * 0.0755, 8))); }
   // Photophores: a double row along the belly and a sparser one on the flank. They ride the same body wave.
   const dots: THREE.BufferGeometry[] = []; for (let i = 0; i < 74; i++) for (const s of [1, -1]) for (const row of i % 2 ? [0, 1] : [0]) { const x = 0.52 - i * 0.0255, k = half(x) * 0.985, a = row ? 1.75 : 2.62, g = new THREE.SphereGeometry(row ? 0.0021 : 0.0029, 6, 5); g.translate(x, sw(x) + cos(a) * k, s * sin(a) * k * 0.72); dots.push(g); }
-  root.add(new THREE.Mesh(mergeGeometries(dots), skin({ color: '#000000', emissive: '#5fa8ff', glow: 0.75, wave: w })));
+  root.add(new THREE.Mesh(mergeGeometries(dots), skin({ color: '#000000', emissive: '#5fa8ff', glow: 0.75, wave: w, bend })));
   // Long, low dorsal and anal fins of separate soft rays, and a small forked tail.
-  const fm = finSkin('#241a16', 0.42, { wave: w, through: 0.20 }), add = (g: THREE.BufferGeometry) => root.add(new THREE.Mesh(g, fm));
+  const fm = finSkin('#241a16', 0.42, { wave: w, bend, through: 0.20 }), add = (g: THREE.BufferGeometry) => root.add(new THREE.Mesh(g, fm));
   add(fan(low ? 26 : 46, (u) => { const x = 0.02 - u * 1.36, y = sw(x) + half(x) * 0.92; return [x, y, x - 0.045, y + 0.075 * pow(sin(min(1, u * 0.9 + 0.09) * PI), 0.5)]; }, 0.006, 0.45, low ? 4 : 6)); add(fan(low ? 18 : 32, (u) => { const x = -0.46 - u * 0.90, y = sw(x) - half(x) * 0.92; return [x, y, x - 0.045, y - 0.070 * pow(sin(min(1, u * 0.9 + 0.09) * PI), 0.5)]; }, 0.006, 0.45, low ? 4 : 6));
   for (const s of [1, -1]) add(fan(7, (u) => [-1.45, sw(-1.45) + s * 0.003, -1.55 - 0.05 * u, sw(-1.45) + s * (0.012 + 0.075 * u)], 0.004)); for (const s of [1, -1]) { const g = fan(6, (u) => [-0.30 - u * 0.02, 0, -0.39 - 0.06 * u, -0.10 + 0.05 * u], 0.01, 0.2); g.rotateX(-s * 0.6); g.translate(0, sw(-0.3) - half(-0.3) * 0.8, s * 0.02); add(g); }
   // Chin barbel, longer than the head, ending in a pale leaf-shaped lure.
   const barb = new Tube(50, 6, (t) => 0.0046 * (1 - t * 0.55), ultraBlack({ color: '#2a1d17', sheen: 0.3 })), lure = new THREE.Group(); root.add(barb.mesh, lure);
   lure.add(new THREE.Mesh(loft([[-0.02, 0.0025, 0.0025], [0.0, 0.007, 0.006], [0.022, 0.012, 0.008], [0.048, 0.008, 0.005], [0.075, 0.0015, 0.001]], 18, 12), skin({ color: '#a9b4b6', opacity: 0.6, edge: 0.3, through: 0.3 })), glowing(ball(0.0085, glowMat('#9fdcff', 2.4), 0.020, 0, 0, 14)));
-  const path = (u: number, t: number, o: THREE.Vector3) => o.set(0.80 + u * 0.26 - 0.10 * u * u + 0.05 * sin(t * 0.7) * u, -0.082 - u * 0.40 + 0.10 * u * u + 0.03 * u * sin(t * 0.5 + u * 2), 0.08 * sin(t * 0.6 + u * 3) * u), a = V(), b = V(), X = V(1, 0, 0);
-  return { root, labelY: 0.22, focus: V(0, -0.02, 0), radius: 1.0, glows: true, update(t) { barb.update((u, o) => { path(u, t, o); }); path(1, t, a); path(0.94, t, b); lure.position.copy(a); lure.quaternion.setFromUnitVectors(X, b.sub(a).negate().normalize()); lure.children[1].scale.setScalar(0.85 + 0.25 * sin(t * 1.7)); jaw.rotation.z = -0.24 - 0.06 * sin(t * 0.4); } };
+  const path = (u: number, t: number, o: THREE.Vector3) => o.set(0.80 + u * 0.26 - 0.10 * u * u + 0.09 * sin(t * 0.7 - u * 1.2) * u, -0.082 - u * 0.40 + 0.10 * u * u + 0.04 * u * sin(t * 0.5 + u * 2), 0.13 * sin(t * 0.6 - u * 2) * u), a = V(), b = V(), X = V(1, 0, 0);
+  return { root, labelY: 0.22, focus: V(0, -0.02, 0), radius: 1.0, glows: true, rove: lap(1.45, 0.80, 0.55, -1, 72, 0.10, bend), update(t) { barb.update((u, o) => { path(u, t, o); }); path(1, t, a); path(0.94, t, b); lure.position.copy(a); lure.quaternion.setFromUnitVectors(X, b.sub(a).negate().normalize()); lure.children[1].scale.setScalar(0.85 + 0.25 * sin(t * 1.7)); jaw.rotation.z = -0.24 - 0.06 * sin(t * 0.4); } };
 }
 
 function whalefall(site: Site): Model {
@@ -339,12 +406,14 @@ function whalefall(site: Site): Model {
   const plume = mergeGeometries([0, 1, 2, 3].map((i) => { const a = i * PI / 2 + 0.4 + 0.25 * (i % 2); return new Tube(low ? 4 : 6, 4, (t) => 0.075 * pow(1 - t, 0.6) * (0.7 + 0.6 * sin(t * PI)) + 0.012, none).update((t, o) => o.set(cos(a) * (0.03 + 0.50 * pow(t, 1.5)), 0.36 + 0.92 * t - 0.34 * t * t * (1 + 0.3 * (i % 2)), sin(a) * (0.03 + 0.50 * pow(t, 1.5)))).geo; })), trunk = new THREE.CylinderGeometry(0.045, 0.07, 0.5, 5).translate(0, 0.18, 0), worms: Inst[] = [], reds = ['#8e120f', '#6b0a0d', '#a3281b', '#7a0f13', '#571012'].map((c) => new THREE.Color(c)), up = V(0, 1, 0), nn = V(), pp = V(), M = new THREE.Matrix4(), one = V();
   const patch = (p: THREE.Vector3) => noise3(p.x * 5 + 3, p.y * 6, p.z * 5) + 0.5 * noise3(p.x * 14, p.y * 14 + 5, p.z * 14), seedOn = (pick: ReturnType<typeof scatter>, m: THREE.Matrix4, n: number, th: number, s: number) => { let k = 0, tries = 0; while (k < n && tries++ < n * 14) { pick(pp, nn); nn.transformDirection(m); if (nn.y < -0.15) continue; pp.applyMatrix4(m); const q = patch(pp); if (q < th + r() * 0.16 || pp.y < gy(pp.x, pp.z) + 0.004) continue; worms.push({ p: pp.clone(), q: new THREE.Quaternion().setFromUnitVectors(up, nn.clone().add(V((r() - 0.5) * 0.9, 0.35, (r() - 0.5) * 0.9)).normalize()).multiply(euler(0, r() * TAU, 0)), s: s * (0.45 + r() * 0.85), c: reds[(r() * 5) | 0] }); k++; } };
   const D = low ? 0.35 : 1, onV = scatter(vg, r); verts.slice(0, 20).forEach((v, i) => { M.compose(v.p, v.q!, one.setScalar(v.s as number)); seedOn(onV, M, round((i < 11 ? 170 : 70) * D), -0.10, 0.0120); }); skull.updateMatrix(); seedOn(scatter(sg, r), skull.matrix, round(1000 * D), 0.16, 0.0115); seedOn(scatter(ribG, r), new THREE.Matrix4(), round(1200 * D), 0.18, 0.0108);
-  const wm = instances(plume, skin({ color: '#ffffff', rough: 0.5, spec: 0.35, through: 0.12 }), worms), tk = instances(trunk, skin({ color: '#a5806c', rough: 0.5, through: 0.15 }), worms.map((q) => ({ p: q.p, q: q.q, s: q.s }))); root.add(wm, tk); wm.userData.noShadow = tk.userData.noShadow = true;
+  const wm = instances(plume, skin({ color: '#ffffff', rough: 0.5, spec: 0.35, through: 0.12, plume: 0.26 }), worms), tk = instances(trunk, skin({ color: '#a5806c', rough: 0.5, through: 0.15, plume: 0.26 }), worms.map((q) => ({ p: q.p, q: q.q, s: q.s }))); root.add(wm, tk); wm.userData.noShadow = tk.userData.noShadow = true;
   // Bone-eating snails, and pale squat lobsters picking over the ribs.
   const sn = loft([[-0.5, 0, 0], [-0.46, 0.28, 0.28], [-0.2, 0.34, 0.34], [0.1, 0.23, 0.23], [0.4, 0.12, 0.12], [0.75, 0, 0]], 34, 16, (x) => 0.09 * sin(x * 30)), snails: Inst[] = []; for (let i = 0; i < 70; i++) { const b = spine[1 + ((r() * 18) | 0)], x = b.x + (r() - 0.5) * 0.26, s = r() > 0.5 ? 1 : -1, z = b.z + s * (0.08 + r() * 0.34); snails.push({ p: V(x, gy(x, z) + 0.005, z), q: euler(0, r() * TAU, 0.3), s: 0.011 + r() * 0.008 }); } root.add(instances(sn, skin({ color: '#a3977e', tint: '#5f5543', mottle: 0.5, mottleScale: 3, rough: 0.6 }), snails));
   const lg = (() => { const G: THREE.BufferGeometry[] = [loft([[-0.42, 0.10, 0.16], [-0.2, 0.17, 0.24], [0.15, 0.18, 0.22], [0.4, 0.09, 0.12], [0.62, 0.02, 0.02]], 18, 14)]; for (const s of [1, -1]) { for (let i = 0; i < 3; i++) G.push(new Tube(8, 5, (t) => 0.034 * (1 - 0.6 * t), none).update((t, o) => o.set(0.12 - i * 0.2 - 0.12 * t * (i - 0.6), 0.02 + 0.30 * sin(t * PI * 0.92) - 0.16 * t, s * (0.2 + 0.72 * t))).geo); G.push(new Tube(14, 6, (t) => 0.040 + 0.030 * smooth(t, 0.62, 0.8) - 0.062 * smooth(t, 0.86, 1), none).update((t, o) => o.set(0.3 + 1.5 * t - 0.15 * t * t, 0.05 + 0.22 * sin(t * 2.4), s * (0.2 + 0.34 * sin(t * 2.6)))).geo); } const m = mergeGeometries(G.map(pos)); m.computeVertexNormals(); return m; })();
-  const lob: Inst[] = []; for (const [x, z, a, k] of [[0.42, 0.30, 0.6, 0.055], [0.05, -0.34, 2.4, 0.048], [-0.38, 0.40, -0.9, 0.055], [0.80, -0.36, 1.8, 0.043], [0.66, 0.44, 3.6, 0.046], [-0.9, 0.22, 0.2, 0.045]]) lob.push({ p: V(x, gy(x, z) + k * 0.24, z), q: euler(0, a, 0), s: k }); root.add(instances(lg, skin({ color: '#b39a86', tint: '#91583f', mottle: 0.45, mottleScale: 2.5, rough: 0.5, through: 0.10 }), lob));
-  const c = gy(0.35, 0); return { root, labelY: c + 0.52, focus: V(0.35, c + 0.12, 0), radius: 0.62, glows: false, update() {} };
+  const crew = [[0.42, 0.30, 0.6, 0.055], [0.05, -0.34, 2.4, 0.048], [-0.38, 0.40, -0.9, 0.055], [0.80, -0.36, 1.8, 0.043], [0.66, 0.44, 3.6, 0.046], [-0.9, 0.22, 0.2, 0.045]], lobsters = instances(lg, skin({ color: '#b39a86', tint: '#91583f', mottle: 0.45, mottleScale: 2.5, rough: 0.5, through: 0.10 }), crew.map(() => ({ p: V(), s: 1 }))); root.add(lobsters); const Q = new THREE.Quaternion(), E = new THREE.Euler();
+  // Squat lobsters pick their way back and forth over a hand's breadth of mud.
+  const c = gy(0.35, 0); return { root, labelY: c + 0.52, focus: V(0.35, c + 0.12, 0), radius: 0.62, glows: false, update(t) {
+    crew.forEach(([x, z, a, k], i) => { const go = 0.022 * sin(t * 0.21 + i * 1.9), yaw = a + 0.24 * sin(t * 0.17 + i * 2.3), X = x + cos(yaw) * go, Z = z - sin(yaw) * go; pp.set(X, gy(X, Z) + k * (0.24 + 0.04 * sin(t * 1.3 + i)), Z); lobsters.setMatrixAt(i, M.compose(pp, Q.setFromEuler(E.set(0.05 * sin(t * 0.9 + i), yaw, 0.06 * sin(t * 0.7 + i * 2))), one.setScalar(k))); }); lobsters.instanceMatrix.needsUpdate = true; } };
 }
 
 function angler(low: boolean): Model {
@@ -352,12 +421,12 @@ function angler(low: boolean): Model {
   const root = new THREE.Group(), hide: Partial<Parameters<typeof skin>[0]> = { color: '#0d0a09', tint: '#241a16', mottle: 0.6, mottleScale: 3.5, rough: 0.60, spec: 0.26, sheen: 0.22, sheenColor: '#6f7f88', bump: 0.006, bumpScale: 12 }, ub = ultraBlack(hide);
   /** Mouth rim. a = 0 is the middle of the upper jaw, PI the chin. g opens the jaw. */
   const rim = (a: number, g: number, o: THREE.Vector3) => { const c = cos(a), s = sin(a), k = c > 0 ? c : -c; return c > 0 ? o.set(0.16 + 0.30 * pow(k, 1.6), 0.06 + 0.27 * pow(k, 1.15), 0.375 * s) : o.set(0.16 + (0.54 - 0.10 * g) * pow(k, 1.5), 0.06 - (0.12 + 0.24 * g) * pow(k, 1.1), 0.375 * s * (1 + 0.04 * k)); };
-  const q = V(), bodyAt = (a: number, v: number, g: number, t: number, o: THREE.Vector3) => { // v: 0 tail stalk, 1 mouth rim
-    const c = cos(a), s = sin(a), x = -0.98 + 1.22 * v, h = 0.055 + 0.50 * pow(smooth(v, 0.02, 0.74), 0.85) * (1 - 0.10 * smooth(v, 0.8, 1)), wide = 0.030 + 0.43 * pow(smooth(v, 0.05, 0.78), 0.9), puff = 1 + 0.010 * sin(t * 0.8) * smooth(v, 0.2, 0.6);
-    const n = 1 + 0.055 * noise3(x * 3.5, c * 1.8, s * 1.8) + 0.016 * noise3(x * 11, c * 5, s * 5); o.set(x, (c > 0 ? 0.94 : 1.08) * c * h * n * puff, s * wide * n * puff);
+  const q = V(), lump = (a: number, v: number) => { const c = cos(a), s = sin(a), x = -0.98 + 1.22 * v; return 1 + 0.055 * noise3(x * 3.5, c * 1.8, s * 1.8) + 0.016 * noise3(x * 11, c * 5, s * 5); }, bodyAt = (a: number, v: number, g: number, t: number, o: THREE.Vector3, n = lump(a, v)) => { // v: 0 tail stalk, 1 mouth rim
+    const c = cos(a), s = sin(a), x = -0.98 + 1.22 * v, h = 0.055 + 0.50 * pow(smooth(v, 0.02, 0.74), 0.85) * (1 - 0.10 * smooth(v, 0.8, 1)), wide = 0.030 + 0.43 * pow(smooth(v, 0.05, 0.78), 0.9), puff = 1 + 0.018 * sin(t * 0.8) * smooth(v, 0.2, 0.6);
+    o.set(x, (c > 0 ? 0.94 : 1.08) * c * h * n * puff, s * wide * n * puff);
     const k = smooth(v, 0.70, 1); if (k > 0) { rim(a, g, q); const e = pow(k, 1.35); o.x += (q.x - o.x) * e; o.y += (q.y - o.y) * k; o.z += (q.z - o.z) * k; const lip = sin(k * PI) * 0.075; o.x += 0.05 * sin(k * PI); o.y += c * lip; o.z += s * lip * 0.6; } return o;
   };
-  let gape = 0.7; const body = new Sheet(low ? 56 : 96, low ? 36 : 64, (u, v, t, o) => { bodyAt(u * TAU, v, gape, t, o); }, ub, true); root.add(body.mesh);
+  let gape = 0.7; const nu = low ? 56 : 96, nv = low ? 36 : 64, still: number[] = [], body = new Sheet(nu, nv, (u, v, t, o) => { const k = round(u * nu) * (nv + 1) + round(v * nv); bodyAt(u * TAU, v, gape, t, o, (still[k] ??= lump(u * TAU, v))); }, ub, true); root.add(body.mesh);
   // Inside the mouth: dull, dark red tissue that falls away into the gullet.
   const maw = new Sheet(low ? 40 : 64, 16, (u, v, _t, o) => { const a = u * TAU; rim(a, gape, o); const k = pow(v, 0.8); o.x = o.x * (1 - k) - 0.16 * k + 0.05 * sin(v * PI) * -1; o.y = 0.05 + (o.y - 0.05) * (1 - 0.80 * k * k - 0.04 * v); o.z *= 1 - 0.80 * k * k - 0.04 * v; }, skin({ color: '#1d0909', tint: '#070203', mottle: 0.7, mottleScale: 9, rough: 0.55, spec: 0.3, side: DS, bump: 0.004, bumpScale: 20 })); root.add(maw.mesh);
   const gum = new Tube(low ? 60 : 110, 10, (t) => 0.021 + 0.007 * abs(cos(t * PI)) + 0.003 * noise(t * 40, 2), ultraBlack({ ...hide, color: '#15100e' })); root.add(gum.mesh);
@@ -375,8 +444,8 @@ function angler(low: boolean): Model {
   const rod = new Tube(40, 8, (t) => 0.0135 * (1 - 0.55 * t) + 0.0015 * noise(t * 22, 1), ub), lure = new THREE.Group(); root.add(rod.mesh, lure);
   lure.add(new THREE.Mesh(loft([[-0.055, 0.007, 0.007], [-0.030, 0.024, 0.024], [0.005, 0.036, 0.035], [0.036, 0.025, 0.025], [0.052, 0.008, 0.008], [0.066, 0, 0]], 24, 20), skin({ color: '#2a3638', tint: '#0d1213', mottle: 0.6, mottleScale: 40, opacity: 0.42, edge: 0.40, rough: 0.25, through: 0.2 })), glowing(ball(0.017, glowMat('#7fe8dc', 2.2), 0.016, 0, 0, 16)));
   const wm = skin({ color: '#4d5c5c', opacity: 0.5, through: 0.4 }), wisps = Array.from({ length: 6 }, () => { const f = new Tube(14, 4, (t) => 0.0032 * (1 - t) + 0.0004, wm); root.add(f.mesh); return f; });
-  const path = (u: number, t: number, o: THREE.Vector3) => o.set(0.30 + 0.66 * pow(u, 1.7) + 0.04 * u * sin(t * 0.6), 0.36 + 0.60 * sin(u * 2.05) - 0.06 * u * u, 0.08 * u * sin(t * 0.5)), a = V(), b = V(), X = V(1, 0, 0);
-  return { root, labelY: 1.08, focus: V(0.0, 0.05, 0), radius: 1.05, glows: true, update(t) {
+  const path = (u: number, t: number, o: THREE.Vector3) => o.set(0.30 + 0.66 * pow(u, 1.7) + 0.10 * u * u * sin(t * 0.6), 0.36 + 0.60 * sin(u * 2.05) - 0.06 * u * u + 0.04 * u * u * sin(t * 0.83), 0.17 * u * u * sin(t * 0.47)), a = V(), b = V(), X = V(1, 0, 0);
+  return { root, labelY: 1.08, focus: V(0.0, 0.05, 0), radius: 1.05, glows: true, rove: lap(1.55, 0.95, -0.75, 1, 88, 0.12), update(t) {
     gape = 0.72 + 0.16 * sin(t * 0.45); body.update(t); maw.update(t); setTeeth(); gum.update((u, o) => { rim(u * TAU, gape, o); }); rod.update((u, o) => { path(u, t, o); }); path(1, t, a); path(0.95, t, b); lure.position.copy(a); lure.quaternion.setFromUnitVectors(X, d.subVectors(a, b).normalize()); lure.children[1].scale.setScalar(0.92 + 0.12 * sin(t * 1.3));
     wisps.forEach((f, i) => f.update((u, o) => o.set(a.x + 0.02 + 0.05 * u * cos(i * 1.05) + 0.014 * sin(t + i) * u, a.y - 0.02 - u * (0.09 + 0.02 * (i % 3)), a.z + 0.055 * u * sin(i * 1.05) + 0.02 * sin(t * 0.8 + i * 2) * u))); pf.forEach((f) => (f.rotation.y = f.userData.s * (0.75 + 0.32 * sin(t * 1.9)))); } };
 }
@@ -397,8 +466,38 @@ function sediment(site: Site): Model {
  * ordered below it would be painted over wherever open water is the background. Move all of it into 9..11.
  */
 export function build(id: CreatureId, site: Site): Model {
-  const m = make(id, site); m.root.traverse((o) => { const q = o as THREE.Mesh; if ((q.isMesh || (o as THREE.Points).isPoints) && (q.material as THREE.Material).transparent) o.renderOrder = 9 + o.renderOrder * 0.1; });
-  return m;
+  const m = make(id, site); m.root.traverse((o) => {
+    const q = o as THREE.Mesh; if (!q.isMesh && !(o as THREE.Points).isPoints) return; const mt = q.material as THREE.Material;
+    if (mt.transparent) o.renderOrder = 9 + o.renderOrder * 0.1; if (mt.userData.depth) q.customDepthMaterial = mt.userData.depth;
+  });
+  return m.rove ? roving(m, m.rove) : m;
+}
+/** Wrap a model so it travels as a whole. Its label and focal point go with it. */
+function roving(m: Model, rove: Rove): Model {
+  const rig = new THREE.Group(), base = m.focus.clone(), top = m.labelY; rig.add(m.root);
+  const out: Model = { ...m, root: rig, update(t) { m.update(t); rove(t, rig); rig.updateMatrix(); out.focus.copy(base).applyMatrix4(rig.matrix); out.labelY = top + rig.position.y; } };
+  return out;
+}
+
+/** What an animal looks like at one instant, reduced to a few hashes. Two equal signatures mean nothing moved between them. */
+export interface Signature {
+  id: string;
+  /** Node positions, rotations and scales, plus every instance matrix sampled. */
+  transforms: string;
+  /** Vertex positions of the meshes, sampled. */
+  vertices: string;
+  /** Clock that drives vertex-shader motion (body waves, coral and plume sway), seconds. */
+  shaderTime: number;
+}
+/** Read-only. Nothing is computed until this is called. */
+export function signature(id: string, root: THREE.Object3D): Signature {
+  let a = 0x811c9dc5, b = 0x811c9dc5; const mix = (h: number, x: number) => Math.imul(h ^ (round(x * 1e6) | 0), 0x01000193) >>> 0;
+  root.traverse((o) => {
+    for (const x of [...o.position.toArray(), ...o.quaternion.toArray(), ...o.scale.toArray()]) a = mix(a, x);
+    const im = (o as THREE.InstancedMesh).instanceMatrix?.array; if (im) for (let i = 0; i < im.length; i += 7) a = mix(a, im[i]);
+    const p = (o as THREE.Mesh).geometry?.attributes.position?.array; if (p) for (let i = 0, k = max(1, (p.length / 97) | 0); i < p.length; i += k) b = mix(b, p[i]);
+  });
+  return { id, transforms: a.toString(16), vertices: b.toString(16), shaderTime: swim.value };
 }
 function make(id: CreatureId, site: Site): Model {
   switch (id) {
