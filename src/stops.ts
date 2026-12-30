@@ -12,6 +12,8 @@ export interface Stop {
    * pad: radius of the cleared shelf under seafloor subjects.
    */
   view: { az: number; dist: number; pitch: number; drop: number; phoneDist?: number; phoneDrop?: number; phonePitch?: number; h?: number; pad?: number; lamp?: number };
+  /** Height above the canyon floor on the flight to this stop, in true metres. Left out: set from the length of the flight. */
+  cruise?: number;
   place: Placement[];
 }
 
@@ -160,7 +162,7 @@ export const STOPS: Stop[] = [
       },
     ],
     sources: [],
-    view: { az: -20, dist: 6.2, lamp: 0.8, pitch: 6, drop: 1, phoneDist: 8.4 },
+    view: { az: -20, dist: 6.2, lamp: 0.8, pitch: 6, drop: 1, phoneDist: 8.4 }, cruise: 230,
     place: [
       { id: 'phantom', at: [-0.6, 1.0, 0.6], atPhone: [-0.5, 0.75, 0.6], yaw: 20, scale: 0.95 },
       { id: 'dragonfish', at: [0.36, -0.32, -4.4], atPhone: [0.22, -0.55, -5.2], yaw: 30, scale: 0.2 },
@@ -184,7 +186,7 @@ export const STOPS: Stop[] = [
       },
     ],
     sources: [],
-    view: { az: 30, dist: 4.0, pitch: 4, drop: 11, h: 0.35, pad: 5.5, phoneDist: 7.6, phoneDrop: 7 },
+    view: { az: 30, dist: 4.0, pitch: 4, drop: 11, h: 0.35, pad: 5.5, phoneDist: 7.6, phoneDrop: 7 }, cruise: 240,
     place: [
       { id: 'whalefall', at: [-1.0, 0, 0.7], atPhone: [-0.5, 0, 0.4], yaw: 24, scale: 2.0, ground: 0 },
       { id: 'angler', at: [0.55, 0.5, -1.9], atPhone: [0.2, 1.1, -3.2], yaw: 155, scale: 0.15 },

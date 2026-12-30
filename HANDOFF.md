@@ -1,40 +1,25 @@
 # HANDOFF
-Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6)
+Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 lane 4 (cinema)
 
 ## Current Status
-Version 4 is complete and runs locally. It merges five specialist lanes into `main`. The app still opens at Stop 0 with the bay drained, showing the whole canyon from Santa Cruz, Moss Landing and Monterey down to the deep floor. It has not been pushed or deployed.
+Branch `v5/cinema` holds lane 4 of the four-lane v5 upgrade: the dive, the flights between stops, the depth scale and the ROV readout. It starts from the finished v4 (`054f360`). It is committed but not merged, pushed or deployed. The other three lanes work on their own branches.
 
 ## Last Completed
-What each lane added:
-- **Terrain:** inferred land cover, a clear 0 m shoreline, layered canyon walls, no seams between detail tiles.
-- **Fauna:** all 12 creature scenes reworked, plus 11 real photos with credit and license (`src/media.ts`).
-- **Optics:** lower sun and stronger relief in the drained bay, a real Snell's window, a moving waterline during the refill, ROV lamp cones.
-- **Story:** clearer depth scale, readable profile and map, card copy checked against its sources.
-- **Mobile:** three-height bottom sheet, landscape and tablet layouts, no blur on touch devices.
+- **Surface dive:** the foam overlay that whited out the screen is gone. A waterline now sweeps across the lens, the camera looks up at Snell's window, then turns to the wall. Shallow water is clearer and deeper blue, with firmer sunbeams. The trip back up works the same way, and the sea now waits for the camera to leave the water before it drains.
+- **Flights (`src/camera-paths.ts`):** every flight between underwater stops follows the canyon axis below the rim, looks ahead down the canyon and banks into turns. Longer legs take longer. `cruise` in `src/stops.ts` sets the flying height for stops 8 and 9.
+- **Depth scale:** dark backing and brighter text on the opening view. The depth gauge gets a denser panel while drained.
+- **ROV readout (in `src/scalebar.ts`, with its own styles):** heading, pitch, height off the bottom, corner ticks, and an attitude mark in flight. On phones it shows only in flight and in Free Explore, so it never covers an animal.
+- **Lens:** softer, cooler vignette in `src/post.ts`.
 
-Joined up at integration:
-- Photos show inside the expanded cards. The About panel explains them, and says rock layers and land cover are illustrative.
-- Names no longer overlap each other or slide under the phone sheet. Carmel Canyon now shows at 1280 px. "Deep fan" reads "To the deep fan".
-- Dark animals get a soft daylight fill when the water is drained, so they are no longer black silhouettes.
-- The dragonfish (stop 8) and most of the whale skull (stop 9) are clear of the panels at 1280 px.
-- Tablets use the lighter graphics tier. Rendering pauses while About is open.
-
-Checks: `npm run build` passes. `node scripts/verify.mjs` passes 506 of 506 on desktop and phone sizes, with no console or page errors (`verify-report.json`). A new `photos` group covers photo loading, credits, and the Water, scale and contour toggles at every stop. Speed is about 165 fps, which is this laptop's display limit.
-
-Videos and stills are in `C:\Users\darao\monterey-integrate\`.
+Checks: `npm run build` passes. All five verify groups pass: stops 291/291, drained 55/55, functions 60/60, photos 95/95, timing 5/5, with no console or page errors. They were run two pages at a time, because other lanes were using the same machine and the default load caused wait timeouts. After the last small change (readout layout), stops, functions and frame rate were run again; drained and photos were not. 38 flights and reversals were stepped at 60 fps, at 1x and 2.5x: the camera never went below ground and landed within 0.1 m of its mark. Desktop speed at stops 2 and 9 is 165 fps, the same as v4.
 
 Known limits:
-- No real phone or tablet was tested. Touch, speed and notch spacing are emulated only.
-- Land cover and rock layers are plausible, not mapped.
-- No free photo was found for the vampire squid or the giant phantom jelly.
-- The phantom jelly is the weakest model. The dragonfish is hard to spot when drained.
-- On short phones (360 x 640) the opening is cramped.
+- Pressing Next in mid-flight restarts the camera from a standstill, as in v4.
+- `verify-report.json` is still the v4 report. Run the full suite again after the lanes are merged.
 
 ## Waiting on Dara
-- Review the videos and stills.
-- Try it on a real phone.
-- Barry et al. (1996): the card links to the DOI because the MBARI PDF could not be opened. Say if you have a working link.
-- Decide whether to publish.
+- Watch the dive and a few flights, and say if the pace feels right.
+- From v4: try it on a real phone, and decide whether to publish.
 
 ## Next Exact Step
-Run `npm run dev -- --host`, open `http://<this laptop's address>:5173/?tour=1&stop=0` on a phone, press Next to watch the refill, open the card at stop 9 to see the photos, toggle Water at stop 7, and note any stutter or framing problems.
+Merge `v5/cinema` into the integration branch with the other three lanes, keep one combined `HANDOFF.md`, then run `npm run build` and `node scripts/verify.mjs` with nothing else using the GPU.
