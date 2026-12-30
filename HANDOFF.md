@@ -1,26 +1,27 @@
 # HANDOFF
-Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 lane 2 (fauna)
+Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6), v5 lane 3 (navigation)
 
 ## Current Status
-Branch `v5/fauna` holds lane 2 of the four-lane v5 upgrade: moving sea life. It is ready to merge into `main` with the terrain, nav and cinema lanes. Nothing has been pushed or deployed. Version 4 is the base (`054f360`).
+Branch `v5/nav` holds the navigation lane of the version 5 upgrade. It is finished and committed locally, but not merged with the other three lanes (`v5/cinema`, `v5/fauna`, `v5/terrain`). Nothing has been pushed or deployed.
 
 ## Last Completed
-- All 12 animal scenes now move continuously. The motion stops completely under reduced motion.
-- The giant phantom jelly is rebuilt: rounded translucent bell, visible stomach, four long ribbon arms.
-- New `src/ambient-life.ts`: krill, lanternfish and tiny jellies drift through the lamp beams. They part around the line of sight to the featured animal. 116 animals on desktop, 50 on phones and tablets.
-- `window.__montereyFauna.signatures()` returns hashes of the current stop's transforms and vertices. Compare two calls to test for motion or stillness.
-- Small hook in `src/main.ts`: create and update the ambient life, and expose the helper.
+- **Profile and map:** each stop dot is a button with `data-stop-index`. Any other point flies there in Free Explore. Hovering shows the stop name, or the distance and floor depth.
+- **Free Explore bar:** Canyon Overview (Drained), Fly Along Canyon, Rim / Floor, Reset View, plus a hint line that can be closed. The overview drains the bay only while it is on screen.
+- **Camera (`src/nav.ts`):** smooth zoom toward the pointer, WASD and arrow movement, and a limit that keeps the camera above the seafloor. Tour flights in `main.ts` have the same limit. They used to dip up to 4.7 m below it.
+- **Phone card:** starts compact. The full card is shorter (54% of the screen), slides open, and the view moves so the animal stays visible above it.
+- **Names:** an animal's name moves below it when the space above is taken. This fixes the stacked names at stop 6, drained.
 
-Checks: `npm run build` passes. All five `verify.mjs` groups pass. The `functions` and `photos` groups first hit timeouts while other lanes were using the same GPU, then passed when run one page at a time per mode. Lowest measured speed was 101 fps on desktop and 128 fps in phone emulation, on a busy machine. `verify-report.json` was not regenerated and still describes v4.
+Checks: `npm run build` passes. All five `scripts/verify.mjs` groups pass, 506 of 506 checks in total. They were run separately because the other lanes were using the same GPU, so `verify-report.json` is still the version 4 report. A temporary Playwright script also checked the new controls. It is not in the repo.
 
 Known limits:
 - No real phone was tested.
-- The comb jelly's rainbow is brighter but stays out of the bloom layer, because comb rows split light and do not make it.
-- The dragonfish and anglerfish swim full laps, so they face away from the camera for part of each lap.
+- On phones the profile dots near the canyon head are close together, so their tap areas are narrow. The tour bar has full-size buttons for the same stops.
+- At stop 9 on a phone, the anglerfish is behind the inset while the card is fully open.
+- `scripts/verify.mjs` does not cover the new controls yet.
 
 ## Waiting on Dara
-- Review the motion, mainly stops 4, 8 and 9.
-- Carried over from v4: try it on a real phone, find a working Barry et al. (1996) link if you have one, and decide whether to publish.
+- Try the new controls on a real phone.
+- From version 4: review the videos and stills in `C:\Users\darao\monterey-integrate\`, send a working link for Barry et al. (1996) if you have one, and decide whether to publish.
 
 ## Next Exact Step
-Merge `v5/fauna` into the v5 integration branch. Expect small conflicts in `src/main.ts` and `HANDOFF.md`. Then run `npm run build` and `node scripts/verify.mjs` with nothing else using the GPU, and add a motion check to `scripts/verify.mjs` that uses `window.__montereyFauna`.
+Once all four lanes are committed, merge `v5/nav` into the integration branch. Expect conflicts in `src/main.ts` (labels, flight step, Free Explore) and `HANDOFF.md`. Then run `npm run build` and `node scripts/verify.mjs`.

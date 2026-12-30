@@ -1,4 +1,5 @@
 import type { Dem } from './data';
+import { Hotspots, type StopName } from './nav';
 
 const DEEP = 3400;
 /** Average depth of the Grand Canyon, 1 mile (National Park Service). */
@@ -7,19 +8,21 @@ const FONT = '"Barlow Semi Condensed",sans-serif';
 /** Long profile of the canyon axis with light zones, stops and the live camera position. Drawn in CSS pixels, so the type stays readable at every inset size. */
 export class Profile {
   private bg = document.createElement('canvas'); private ctx: CanvasRenderingContext2D; private w = 330; private h = 155; private k = 1; private km: number; private seen = 0;
-  private L = 46; private readonly R = 8; private readonly T = 17; private readonly B = 19;
-  constructor(private canvas: HTMLCanvasElement, private dem: Dem, onPick: (i: number) => void) {
-    this.ctx = canvas.getContext('2d')!; this.km = dem.thalweg[dem.thalweg.length - 1].km; this.size(canvas.clientWidth || 330);
-    canvas.addEventListener('click', (e) => {
-      const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * this.w, y = ((e.clientY - r.top) / r.height) * this.h; let b = 0, bd = 16;
-      dem.meta.stops.forEach((s) => { const d = Math.hypot(this.x(s.thalwegKm) - x, this.y(s.subject.depth) - y); if (d < bd) { bd = d; b = s.stop; } }); if (b) onPick(b);
-    });
+  private hots: Hotspots; private L = 46; private readonly R = 8; private readonly T = 17; private readonly B = 19;
+  constructor(private canvas: HTMLCanvasElement, private dem: Dem, names: StopName[], onPick: (i: number) => void, onKm: (km: number) => void) {
+    this.ctx = canvas.getContext('2d')!; this.km = dem.thalweg[dem.thalweg.length - 1].km;
+    // A dot opens its stop. Anywhere else jumps to that distance along the canyon.
+    this.hots = new Hotspots(canvas, names, onPick, (p) => onKm(this.kmFrom(p.x)), (p) => { const km = this.kmFrom(p.x); return `${km.toFixed(0)} km along, floor ${this.floorAt(km).toLocaleString('en-US')} m`; });
+    this.size(canvas.clientWidth || 330);
   }
   private size(cw: number) {
     this.seen = cw; this.w = cw; this.h = Math.round(cw * 0.469); this.k = Math.min(3, Math.max(2, devicePixelRatio || 1)); this.L = cw < 220 ? 39 : 43;
     this.canvas.width = this.bg.width = Math.round(this.w * this.k); this.canvas.height = this.bg.height = Math.round(this.h * this.k); this.paint();
+    this.hots.layout(this.dem.meta.stops.map((s) => ({ x: this.x(s.thalwegKm), y: this.y(s.subject.depth) })));
   }
   private x(km: number) { return this.L + (km / this.km) * (this.w - this.L - this.R); }
+  private kmFrom(x: number) { return Math.min(this.km, Math.max(0, ((x - this.L) / (this.w - this.L - this.R)) * this.km)); }
+  private floorAt(km: number) { const t = this.dem.thalweg; return Math.round(Math.max(0, -t[Math.min(t.length - 1, Math.round(km / 0.25))].elev) / 10) * 10; }
   private y(d: number) { return this.T + (d / DEEP) * (this.h - this.T - this.B); }
   private axis(c: CanvasRenderingContext2D) { c.beginPath(); this.dem.thalweg.forEach((p, i) => { const y = this.y(Math.max(0, -p.elev)); if (i) c.lineTo(this.x(p.km), y); else c.moveTo(this.x(p.km), y); }); }
   private paint() {
@@ -46,7 +49,9 @@ export class Profile {
     const c = this.ctx, small = this.w < 220; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.bg, 0, 0); c.setTransform(this.k, 0, 0, this.k, 0, 0); c.lineJoin = 'round';
     const km = this.kmAt(x, z), far = depth < -3000; this.canvas.dataset.km = km.toFixed(1); this.canvas.dataset.depth = depth.toFixed(0);
     if (far) { this.axis(c); c.strokeStyle = '#ffb65c'; c.lineWidth = 2.6; c.stroke(); } // high above the bay: the whole canyon is in view, so no single position applies
-    for (const s of this.dem.meta.stops) { const on = s.stop === stop; c.beginPath(); c.arc(this.x(s.thalwegKm), this.y(s.subject.depth), on ? 4.6 : small ? 2.4 : 3, 0, 7); c.fillStyle = on ? '#ffb65c' : '#eaf7f8'; c.fill(); c.lineWidth = 1; c.strokeStyle = '#04121d'; c.stroke(); }
+    for (const s of this.dem.meta.stops) { const on = s.stop === stop, hot = s.stop === this.hots.hover; c.beginPath(); c.arc(this.x(s.thalwegKm), this.y(s.subject.depth), hot ? 6 : on ? 4.6 : small ? 2.4 : 3, 0, 7); c.fillStyle = on ? '#ffb65c' : '#eaf7f8'; c.fill(); c.lineWidth = hot ? 2 : 1; c.strokeStyle = hot ? '#ffb65c' : '#04121d'; c.stroke(); }
+    this.hots.active(stop); const at = this.hots.point;
+    if (at) { const k = this.kmFrom(at.x), hx = this.x(k), hy = this.y(this.floorAt(k)); c.fillStyle = 'rgba(255,182,92,.55)'; c.fillRect(hx - 0.5, this.T, 1, this.h - this.T - this.B); c.beginPath(); c.arc(hx, hy, 4, 0, 7); c.strokeStyle = '#ffb65c'; c.lineWidth = 2; c.stroke(); }
     if (far) return;
     const px = this.x(km), py = depth < 0 ? this.T - 1 : this.y(Math.min(DEEP, depth)) - 4;
     c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(px, this.T); c.lineTo(px, this.h - this.B); c.stroke(); c.setLineDash([]);
