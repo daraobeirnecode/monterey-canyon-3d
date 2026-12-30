@@ -37,8 +37,6 @@ I built and tested 1 and 2 in a throwaway copy. 3 to 5 are untested suggestions.
 1. **Stop labels colliding** (label loop in `step`). Still open without this: coral and siphonophore names at stop 6 drained on phones, worms and anglerfish at stop 9 on 320 px and landscape phones, and Santa Cruz and Soquel Canyon at 360x640.
 2. **Portrait tablet framing** (`resizeShift`). The scene still shifts sideways for the desktop card, which leaves the comb jelly half off screen at stop 4.
 
-Lines cut at 420 characters are unchanged context.
-
 ```diff
 
 
