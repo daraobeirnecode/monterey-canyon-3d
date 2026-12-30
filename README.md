@@ -31,7 +31,7 @@ GMRT citation: Ryan et al. (2009), doi:10.1029/2008GC002332; data doi:10.1594/IE
 
 `scripts/fetch-bathymetry.mjs` merges the grids, checks them, traces the canyon axis (110 km from Moss Landing to the deep fan), and places every stop. Detail smaller than the survey cells (ledges, gullies, rock texture) is procedural, as are the shelves under the seafloor animals. Not for navigation.
 
-Creatures are stylized procedural illustrations, close to life size, at representative depths. They are not sighting locations. Sources are linked on each card and in the About panel.
+Creatures are stylized procedural illustrations, close to life size, at representative depths. They are not sighting locations. Photos in the cards are real. Each one shows its credit and license, recorded in `src/media.ts`. Sources are linked on each card and in the About panel.
 
 ## Code map
 

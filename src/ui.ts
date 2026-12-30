@@ -1,4 +1,5 @@
 import type { DemMeta } from './data';
+import { photoHtml } from './card-photos';
 import { allSources, depthText, ILLUSTRATION_NOTE, STOPS, WET_OPENING, zoneOf } from './stops';
 
 export interface Actions { go(i: number): void; next(): void; prev(): void; play(): void; explore(on: boolean): void; water(): void; overview(): void; scale(ve: number): void; contours(on: boolean): void }
@@ -53,12 +54,13 @@ export class UI {
       <dt>Web mesh</dt><dd>Bay: ${meta.regional.desktop.width} \u00d7 ${meta.regional.desktop.height} (desktop) or ${meta.regional.mobile.width} \u00d7 ${meta.regional.mobile.height} (phone), shaded from the ${meta.regional.cellMeters} m merged grid. Around each underwater stop: a ${meta.tiles.widthKm} km tile, ${tileM(meta.tiles.list[0].desktop.width)} m per cell on desktop and ${tileM(meta.tiles.list[0].mobile.width)} m on phones.</dd>
       <dt>Vertical scale</dt><dd>1\u00d7 (true scale) by default. The 2.5\u00d7 view stretches heights and depths, so slopes look much steeper than they are. Depth readouts are always true.</dd>
       <dt>Canyon axis</dt><dd>Traced from the grid with a least-cost path that favors the lowest ground.</dd></dl>
-      <h3>What is procedural</h3><ul><li>Detail smaller than the survey cells is generated: rock ledges, gullies, fractures, boulders, silt and ripples within about 100 m of each stop. So is all rock, mud and vegetation color.</li><li>Level shelves under the animals at stops 5, 6, 7 and 9 are modeled.</li></ul>
+      <h3>What is procedural</h3><ul><li>Detail smaller than the survey cells is generated: rock ledges, gullies, fractures, boulders, silt and ripples within about 100 m of each stop. So is all rock, mud and vegetation color.</li><li>Rock layers and land cover are illustrative everywhere. They are inferred from elevation, slope and distance to the coast, not taken from geologic or land-cover maps.</li><li>Level shelves under the animals at stops 5, 6, 7 and 9 are modeled.</li></ul>
       <h3>Water removed</h3><p>The opening view, and any stop with Water set to “drained”, shows the bay with its water visually removed to reveal the seafloor. The real canyon is always under water and dark below about 1,000 m. The thin pale line marks 0 m, the normal sea surface. The daylight and shadows are computed for a low sun in the west-northwest. While drained, the animals stay where they were as illustrations.</p>
       <h3>Water and light</h3><ul><li>Red light fades first, then green, then blue. Headlights reach tens of meters, as on a real ROV.</li><li>The faint blue glow that outlines the walls below about 300 m is brighter than reality. Without it the canyon would be black.</li><li>Between stops the water turns far clearer and brighter than reality, so you can see the canyon you are flying through.</li><li>Seen from above with Water on, the sea is far clearer than real water, so you can see the canyon.</li></ul>
       <h3>Depth comparison</h3><p>The Grand Canyon averages 1 mile (1.6 km) deep (<a href="https://www.nps.gov/grca/learn/management/statistics.htm" target="_blank" rel="noopener noreferrer">National Park Service</a>). MBARI gives Monterey Canyon\u2019s walls as up to 1,700 m high.</p>
       <h3>Science sources</h3><ul>${[...new Map(STOPS.flatMap(allSources).map((s) => [s.url, s])).values()].map((s) => `<li>${ext(s)}</li>`).join('')}</ul>
       <h3>Illustrations</h3><p>${ILLUSTRATION_NOTE}. The animals, whale skeleton and sediment flow are procedural 3D art, not photographs or scans. Their locations are not sighting coordinates.</p>
+      <h3>Photos</h3><p>Photos in the cards are real and credited individually. Some show a related species, as captioned. Animals with no freely licensed photo have none.</p>
       <h3>Limits</h3><ul><li>Not for navigation.</li><li>The sources blend surveys of different ages, resolutions and vertical datums. The canyon floor changes often.</li><li>Survey stripes and small gaps in the source data can show up as faint lines.</li></ul>
     </dialog>`;
     const on = (id: string, f: () => void) => $(id).addEventListener('click', f);
@@ -111,7 +113,7 @@ export class UI {
       <p class="ctx">${s.text}</p>
       ${s.creatures.length ? `<ul class="brief">${s.creatures.map((c) => `<li>${c.name}</li>`).join('')}</ul>` : ''}
       <button id="more" class="more" aria-expanded="false"><span>${s.creatures.length ? 'Creature details & sources' : 'Read more & sources'}</span>${I.up}</button>
-      <div class="full">${s.creatures.map((c) => `<article><h3>${c.name}</h3><p class="latin">${c.latin}</p><dl>${c.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p>${c.note}</p></article>`).join('')}
+      <div class="full">${s.creatures.map((c) => `<article><h3>${c.name}</h3><p class="latin">${c.latin}</p><dl>${c.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p>${c.note}</p>${photoHtml(c.id)}</article>`).join('')}
       <p class="src">${allSources(s).map(ext).join('')}</p></div>`;
     this.opening(i); $('#note').textContent = this.note(i);
     $('#more').addEventListener('click', () => this.setSheet(this.sheet === 'open' ? 'mid' : 'open'));

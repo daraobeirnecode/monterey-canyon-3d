@@ -63,7 +63,9 @@ export function skin(o: SkinOpts) {
         ${o.bump ? `{ vec3 vp=-vViewPosition; vec3 dx=dFdx(vp),dy=dFdy(vp); float k=length(dx)/max(length(dFdx(vL)),1e-7); float h=(f3(vL*${bs})+.35*n3(vL*${bs}*4.7))*${o.bump.toFixed(4)}*min(k,1e3);
           vec3 r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1)*faceDirection; vec3 gr=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); vec3 bn=abs(det)*normal-gr; if(dot(bn,bn)>0.) normal=normalize(bn); }` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        { float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),${(o.edgePower ?? 2.2).toFixed(2)});
+        { float nv=abs(dot(normalize(vViewPosition),normal)), fr=pow(1.-nv,${(o.edgePower ?? 2.2).toFixed(2)});
+          // In air (water drained), a soft camera-side fill, like a photographer's reflector. Near-black skin is lifted so form and colour still read.
+          if(uAbove>.5){ float lu=dot(diffuseColor.rgb,vec3(.3333)); totalEmissiveRadiance+=diffuseColor.rgb*(.25+.75*nv)*(${thin ? '.10+.9' : '.30+4.0'}*(1.-smoothstep(.004,.10,lu)))*uDrain; }
           ${o.through ? `totalEmissiveRadiance+=diffuseColor.rgb*lampAt(-vViewPosition)*(${(o.through * 0.2).toFixed(3)}+fr*${(o.through * 0.16).toFixed(3)}); totalEmissiveRadiance+=diffuseColor.rgb*uWMid*${o.through.toFixed(2)};` : ''}
           ${thin ? `diffuseColor.a=clamp(diffuseColor.a+fr*${(o.edge ?? 0.5).toFixed(3)},0.,1.);` : ''} }`);
   };

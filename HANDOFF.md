@@ -1,25 +1,40 @@
 # HANDOFF
-Updated: 2026-12-29 · Machine: darao · Agent: Claude Code (Opus 5.6)
+Updated: 2026-12-30 · Machine: darao · Agent: Claude Code (Opus 5.6)
 
 ## Current Status
-Version 3 is complete and runs locally. It opens on the whole canyon with the bay drained, looking from offshore to Santa Cruz, Moss Landing and Monterey. The sea refills as the tour dives to stop 1. A Water toggle works at every stop and in Free Explore. It is committed on `main`. It has not been pushed or deployed.
+Version 4 is complete and runs locally. It merges five specialist lanes into `main`. The app still opens at Stop 0 with the bay drained, showing the whole canyon from Santa Cruz, Moss Landing and Monterey down to the deep floor. It has not been pushed or deployed.
 
 ## Last Completed
-- Opening: drained bay in low west-northwest sun, shadows computed from the survey grid, a thin 0 m shoreline, a 0 to 3,200 m depth scale with the Grand Canyon marker, and place labels. Works at 1x and 2.5x, on desktop and phone.
-- Water: draining and refilling moves the sea level through the canyon. Stop 0 defaults to drained and stops 1 to 9 to water on. A press of the toggle overrides that until pressed again. Links accept `&water=0` or `&water=1`.
-- Drained stops 1 to 9: daylight, and the camera swings around the animal to look along the canyon walls.
-- Data: added coarser GMRT surroundings so the view has no edges. The existing grids are byte-identical.
-- Removed: v2's cutaway slice. It does not fit the new wide view.
-- Fixed: a freeze of 0.5 to 1.4 s the first time each stop was opened. About 0.2 s remains on the first dive.
-- Checks: `npm run build` passes. `node scripts/verify.mjs` passes 411 of 411 (see `verify-report.json`), with no console or page errors.
-- Speed: about 165 fps in desktop and phone emulation, which is the refresh limit of this laptop's display (RTX 5060). No real phone was tested.
-- Recorded four stills and two videos into `C:\Users\darao\`.
+What each lane added:
+- **Terrain:** inferred land cover, a clear 0 m shoreline, layered canyon walls, no seams between detail tiles.
+- **Fauna:** all 12 creature scenes reworked, plus 11 real photos with credit and license (`src/media.ts`).
+- **Optics:** lower sun and stronger relief in the drained bay, a real Snell's window, a moving waterline during the refill, ROV lamp cones.
+- **Story:** clearer depth scale, readable profile and map, card copy checked against its sources.
+- **Mobile:** three-height bottom sheet, landscape and tablet layouts, no blur on touch devices.
+
+Joined up at integration:
+- Photos show inside the expanded cards. The About panel explains them, and says rock layers and land cover are illustrative.
+- Names no longer overlap each other or slide under the phone sheet. Carmel Canyon now shows at 1280 px. "Deep fan" reads "To the deep fan".
+- Dark animals get a soft daylight fill when the water is drained, so they are no longer black silhouettes.
+- The dragonfish (stop 8) and most of the whale skull (stop 9) are clear of the panels at 1280 px.
+- Tablets use the lighter graphics tier. Rendering pauses while About is open.
+
+Checks: `npm run build` passes. `node scripts/verify.mjs` passes 506 of 506 on desktop and phone sizes, with no console or page errors (`verify-report.json`). A new `photos` group covers photo loading, credits, and the Water, scale and contour toggles at every stop. Speed is about 165 fps, which is this laptop's display limit.
+
+Videos and stills are in `C:\Users\darao\monterey-integrate\`.
+
+Known limits:
+- No real phone or tablet was tested. Touch, speed and notch spacing are emulated only.
+- Land cover and rock layers are plausible, not mapped.
+- No free photo was found for the vampire squid or the giant phantom jelly.
+- The phantom jelly is the weakest model. The dragonfish is hard to spot when drained.
+- On short phones (360 x 640) the opening is cramped.
 
 ## Waiting on Dara
-- Review the new opening and the refill dive in the videos.
-- Try it on a real phone. Emulation says nothing about phone speed.
-- Barry et al. (1996): the MBARI PDF link returned 404, so the card links to the DOI. Say if you have a working link.
+- Review the videos and stills.
+- Try it on a real phone.
+- Barry et al. (1996): the card links to the DOI because the MBARI PDF could not be opened. Say if you have a working link.
 - Decide whether to publish.
 
 ## Next Exact Step
-Run `npm run dev -- --host`, open `http://<this laptop's address>:5173/?tour=1&stop=0` on a phone, press Next to watch the refill, toggle Water at stop 7, and note any stutter or framing problems.
+Run `npm run dev -- --host`, open `http://<this laptop's address>:5173/?tour=1&stop=0` on a phone, press Next to watch the refill, open the card at stop 9 to see the photos, toggle Water at stop 7, and note any stutter or framing problems.

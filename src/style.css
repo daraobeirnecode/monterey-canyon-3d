@@ -31,6 +31,8 @@ h2{font:500 25px/1.14 var(--serif);text-wrap:balance}
 article{margin-top:12px;padding-top:11px;border-top:1px solid var(--line);font-size:15.5px}
 h3{font:600 17px/1.25 var(--sans)}.latin{font:italic 400 15px/1.3 var(--serif);color:var(--dim)}
 #card dl{display:flex;flex-wrap:wrap;gap:2px 18px;margin:6px 0}#card dl div{display:flex;gap:6px}#card dt{color:var(--dim)}#card dd{font-weight:600}
+/* Real photos, inside the expanded card only. Files are 480 px wide, so they never stretch past that. */
+.photo{max-width:480px;margin:9px 0 10px}.photo img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover;border-radius:8px;background:#04121d}.photo figcaption{margin-top:5px;font-size:14.5px;line-height:1.32}.photo small{display:block;margin-top:2px;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 .src{display:flex;flex-direction:column;gap:3px;margin-top:11px;font-size:14.5px}
 .note{flex:none;padding:7px 20px 9px;border-top:1px solid var(--line);font-size:13.5px;color:var(--dim)}
 #bar{bottom:22px}.row{display:flex;gap:8px}#bar .row #free,#xbar .row .btn{flex:1}
@@ -52,7 +54,7 @@ h3{font:600 17px/1.25 var(--sans)}.latin{font:italic 400 15px/1.3 var(--serif);c
 .lb{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;transition:opacity .3s;text-shadow:0 1px 8px #04121d,0 0 3px rgba(4,18,29,.9)}
 .lb span{display:block;transform:translate(-50%,-100%);padding-bottom:20px;font-weight:600;font-size:16px}
 .lb span::after{content:"";position:absolute;left:50%;bottom:3px;height:14px;width:1px;background:rgba(255,255,255,.75)}
-.lb.sea span{font:italic 500 21px/1 var(--serif);color:#c9f1f0;padding:0}.lb.sea span::after{display:none}
+.lb.sea span{font:italic 500 21px/1 var(--serif);color:#d9f7f5;padding:0;text-shadow:0 0 3px #04121d,0 0 6px rgba(4,18,29,.9),0 1px 10px #04121d}.lb.sea span::after{display:none}
 .lb.life span{font:italic 500 16px/1.1 var(--serif);color:#e8f6f6;padding-bottom:15px}.lb.life span::after{height:10px}
 [data-water=drained] .lb.life span{padding:3px 9px 4px;margin-bottom:14px;background:rgba(5,22,34,.62);border-radius:6px;transform:translate(-50%,calc(-100% - 12px))}[data-water=drained] .lb.life span::after{bottom:-12px;height:10px}
 dialog{margin:auto;width:min(640px,calc(100vw - 24px));max-height:min(86dvh,820px);overflow:auto;background:#071b29;color:var(--foam);border:1px solid var(--line);border-radius:14px;padding:26px 28px}

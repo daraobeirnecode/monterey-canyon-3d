@@ -35,7 +35,7 @@ async function start() {
   const reducedQ = matchMedia('(prefers-reduced-motion: reduce)');
   let reduced = reducedQ.matches;
   const isPhone = () => innerWidth <= 640;
-  const light = isPhone() || (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600);
+  const light = isPhone() || matchMedia('(pointer: coarse)').matches; // phones and tablets
   const query = new URLSearchParams(location.search), raw = Number(query.get('stop') ?? 0), first = Number.isFinite(raw) ? Math.min(9, Math.max(0, Math.round(raw))) : 0;
   const dem = await Dem.load(light);
   if (first) await dem.loadTile(first - 1);
@@ -138,7 +138,7 @@ async function start() {
   let labels: Label[] = [];
   const addLabel = (text: string, cls: string, stop: number, at: () => THREE.Vector3) => { const el = document.createElement('div'); el.className = `lb ${cls}`; el.innerHTML = `<span>${text}</span>`; labelRoot.append(el); labels.push({ el, at, stop }); };
   for (const [n, la, lo, h] of [['Santa Cruz', 36.962, -122.02, 20], ['Moss Landing', 36.804, -121.788, 10], ['Monterey', 36.603, -121.893, 20]] as const) addLabel(n, '', 0, () => ll(la, lo, h * dem.ve));
-  for (const [n, la, lo] of [['Soquel Canyon', 36.86, -121.945], ['Carmel Canyon', 36.53, -122.03], ['Monterey Canyon', 36.645, -122.20], ['Deep fan', 36.60, -122.42]] as const) addLabel(n, 'sea', 0, () => { const [x, z] = dem.toXZ(la, lo); return V(x, dem.groundY(x, z), z); });
+  for (const [n, la, lo] of [['Soquel Canyon', 36.86, -121.945], ['Carmel Canyon', 36.584, -122.064], ['Monterey Canyon', 36.645, -122.20], ['To the deep fan', 36.60, -122.42]] as const) addLabel(n, 'sea', 0, () => { const [x, z] = dem.toXZ(la, lo); return V(x, dem.groundY(x, z), z); });
   const tmp = V();
   function ensureCreatureLabels(i: number) {
     if (labels.some((l) => l.stop === i)) return;
@@ -240,9 +240,10 @@ async function start() {
 
   // ---- layout ----
   let sx = 0, sy = 0, cardY = innerHeight, panels: DOMRect[] = [];
+  const sheetUI = () => innerWidth <= 640 || (innerWidth <= 940 && innerHeight > innerWidth);
   function resizeShift() {
     const w = innerWidth, h = innerHeight; sx = sy = 0;
-    if (!exploring) { if (w <= 640) { const c = document.querySelector('#card')!.getBoundingClientRect(); cardY = c.top; sy = Math.min(0.24, (document.querySelector('#card.open') ? 0.37 : clamp01((h - c.top) / h)) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
+    if (!exploring) { if (sheetUI()) { const c = document.querySelector('#card')!.getBoundingClientRect(); cardY = c.top; sy = Math.min(0.24, (document.querySelector('#card.open') ? 0.37 : clamp01((h - c.top) / h)) / 2) - 0.075; } else sx = Math.min(0.2, (22 + (h <= 560 ? 320 : 376) - 96) / w / 2); }
   }
   const measure = () => { panels = ['#card', '#gauge', '.read', '#map .frame', '#bar', '.tools'].map((q) => document.querySelector(q)!.getBoundingClientRect()).filter((b) => b.width); };
   let ratio = Math.min(devicePixelRatio, light ? 1.5 : 1.75);
@@ -257,7 +258,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
   // ---- frame ----
-  const ft: number[] = []; let last = performance.now(), slow = 0, miniT = 0, frame = 0; const p3 = V(), fw = V(), side = V(), up = V(), dir = V(), at = V();
+  const ft: number[] = []; let last = performance.now(), settleAt = Infinity /* shaders still compiling before this */, slow = 0, miniT = 0, frame = 0; const p3 = V(), fw = V(), side = V(), up = V(), dir = V(), at = V();
   const project = (p: THREE.Vector3) => { p3.copy(p).project(camera); return { x: (p3.x * 0.5 + 0.5) * innerWidth, y: (-p3.y * 0.5 + 0.5) * innerHeight, z: p3.z }; };
 
   function step(dt: number) {
@@ -306,19 +307,27 @@ async function start() {
 
     let glow = false; placed.forEach((list) => list.forEach((p) => { if (!p.group.visible) return; if (p.id === 'sediment') p.model.root.visible = drain < 0.5; /* no current without water */ if (!reduced || frame < 3) p.model.update(time); glow ||= p.model.glows; }));
     const hideAt = (x: number, w: number, y: number) => panels.some((b) => x + w > b.left && x - w < b.right && y > b.top && y - 26 < b.bottom);
-    const cardTop = innerWidth <= 640 && !exploring ? cardY : innerHeight;
+    const cardTop = sheetUI() && !exploring ? cardY : Infinity; // names never slide under the bottom sheet
+    const taken: { x: number; y: number; w: number }[] = [];
     for (const l of labels) {
-      const p = project(l.at()), on = l.stop === stop && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && !(stop === 0 && innerWidth <= 640 && (p.y < 205 || p.y > cardTop - 6)) && !(l.el.classList.contains('sea') && hideAt(p.x, l.el.firstElementChild!.clientWidth / 2, p.y)); l.el.style.opacity = on ? '1' : '0';
-      if (on) { const hw = l.el.firstElementChild!.clientWidth / 2 + 8, x = Math.min(innerWidth - hw, Math.max(hw, p.x)); l.el.style.transform = `translate(${x.toFixed(1)}px,${Math.max(p.y, innerWidth > 640 ? 96 : !stop ? 236 : x + hw > innerWidth * 0.48 ? 222 : 168).toFixed(1)}px)`; }
+      const p = project(l.at()), on = l.stop === stop && !loading && !flight && p.z < 1 && p.x > 30 && p.x < innerWidth - 30 && p.y > 40 && p.y < innerHeight && p.y < cardTop - 6 && !(stop === 0 && innerWidth <= 640 && p.y < 205) && !(l.el.classList.contains('sea') && hideAt(p.x, l.el.firstElementChild!.clientWidth / 2, p.y)); l.el.style.opacity = on ? '1' : '0';
+      if (on) { const hw = l.el.firstElementChild!.clientWidth / 2 + 8, x = Math.min(innerWidth - hw, Math.max(hw, p.x)); const yMin = innerWidth > 640 ? 96 : !stop ? 236 : x + hw > innerWidth * 0.48 ? 222 : 168; let ly = Math.max(p.y, yMin);
+        // Two labels never share a spot: a feature name gives way, an animal name moves above the other, or below it if a panel is in the way.
+        const hit = (v: number) => taken.find((t) => Math.abs(t.x - x) < t.w + hw - 8 && Math.abs(t.y - v) < 42), first = hit(ly);
+        if (first && l.el.classList.contains('sea')) { l.el.style.opacity = '0'; continue; }
+        if (first) { const up = Math.min(first.y - 42, p.y); ly = up > 60 && !hit(up) && !hideAt(x, hw, up) ? up : first.y + 42; }
+        taken.push({ x, y: ly, w: hw }); l.el.style.transform = `translate(${x.toFixed(1)}px,${ly.toFixed(1)}px)`; }
     }
     { const o = tall ? OPEN.tall : OPEN.wide, [bx, bz] = dem.toXZ(o.bar[0], o.bar[1]); bar.draw(stop === 0 && !flight && y > 1500, innerWidth, innerHeight, Math.round(-sample(dem.near, bx, bz)), (d) => project(at.set(bx, -d * dem.ve, bz))); }
-    ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; if (!stop) measure(); mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
+    ui.depth(depth); miniT += dt; if (miniT > 0.08 || frame < 3) { miniT = 0; measure(); mini.draw(camera.position.x, camera.position.z, fw.x, fw.z, stop); profile.draw(camera.position.x, camera.position.z, depth, stop); }
     renderer.info.reset(); post.render(scene, camera, glow && !above, reduced ? 0.37 : (frame * 0.618) % 1); frame++;
   }
+  const about = document.querySelector<HTMLDialogElement>('#about')!;
   function loop(now: number) {
-    requestAnimationFrame(loop); if (manual) { last = now; return; } const ms = now - last; last = now; if (ms <= 0) return; ft.push(ms); if (ft.length > 600) ft.shift();
+    requestAnimationFrame(loop); if (manual) { last = now; return; } const ms = now - last; last = now; if (ms <= 0 || about.open) return; // the About panel hides the scene, so rest the GPU
+    ft.push(ms); if (ft.length > 600) ft.shift();
     // Lower the render resolution if this device cannot keep up.
-    slow = ms > 26 && ms < 400 ? slow + 1 : Math.max(0, slow - 2); if (slow > 60 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); slow = 0; resize(); }
+    slow = ms > 26 && ms < 400 && now > settleAt ? slow + 1 : Math.max(0, slow - 2); if (slow > 60 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); slow = 0; resize(); }
     step(Math.min(0.06, ms / 1000));
   }
 
@@ -347,7 +356,7 @@ async function start() {
   await document.fonts.ready.catch(() => {}); stop = first; G.uVE.value = dem.ve;
   const wq = query.get('water'); if (wq === '0' || wq === '1') choose(wq === '1');
   await goTo(first, true); resize(); step(0); step(0);
-  document.querySelector('#veil')!.classList.add('off'); document.body.dataset.ready = '1'; requestAnimationFrame((t) => { last = t; loop(t); }); void post.precompile(terrain.group, camera, scene);
+  document.querySelector('#veil')!.classList.add('off'); document.body.dataset.ready = '1'; requestAnimationFrame((t) => { last = t; settleAt = t + 2000; loop(t); }); void post.precompile(terrain.group, camera, scene);
   // Build the neighbouring stops while idle so flights start without a hitch.
   const idle = (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))) as (f: () => void) => void; let warmed = -1;
   const warm = async () => { const i = stop + 1; if (!flight && !loading && i !== warmed && i <= 9 && !exploring) { warmed = i; await dem.loadTile(i - 1); idle(() => { if (!flight && !loading && !placed.has(i)) { const list = creaturesOf(i); list.forEach((p) => { p.group.visible = i === stop; void post.precompile(p.group, camera, scene); }); idle(() => { if (flight) return; terrain.prebuild(i - 1); void post.precompile(terrain.group, camera, scene); }); } }); } setTimeout(() => idle(() => void warm()), 700); }; setTimeout(() => void warm(), 300);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NOISE } from './atmosphere';
 import { G, G_DECL } from './optics';
 
-/** Objects on this layer are true light producers (photophores, lures, comb rows). Only they bloom. */
+/** Objects on this layer are true light producers (photophores and lures). Only they bloom. */
 export const GLOW = 2;
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 

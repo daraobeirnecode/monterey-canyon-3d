@@ -32,9 +32,12 @@ async function open(o, q) {
   return page;
 }
 const DESK = { viewport: { width: 1920, height: 1080 } }, PHONE = { viewport: { width: 450, height: 800 }, deviceScaleFactor: 2.4, hasTouch: true, isMobile: true };
-async function still(stop, file, seconds, { ve, ctx = DESK } = {}) {
-  const page = await open(ctx, `?tour=1&stop=${stop}`);
+/** Phone stills use the size the checks run at. */
+const SHOT = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+async function still(stop, file, seconds, { ve, water, more, ctx = DESK } = {}) {
+  const page = await open(ctx, `?tour=1&stop=${stop}${water === undefined ? '' : '&water=' + water}`);
   if (ve) await page.evaluate(() => document.querySelector('#ve-25').click());
+  if (more) await page.evaluate(() => { document.querySelector('#more').click(); document.querySelector('#card .photo').scrollIntoView({ block: 'end' }); });
   await page.evaluate(([d, n]) => { const s = window[d]; for (let i = 0; i < n; i++) s.step(1 / 30); }, [D, Math.round(seconds * 30)]);
   await page.screenshot({ path: path.join(OUT, file) }); await page.context().close(); console.log('wrote', file);
 }
@@ -61,7 +64,8 @@ async function video(name, ctx, file, workers) {
 }
 try {
   const jobs = [];
-  if (!only || only === 'stills') jobs.push(still(0, 'monterey-canyon-frame-1.png', 1), still(0, 'monterey-canyon-frame-2.png', 1, { ve: 2.5 }), still(7, 'monterey-canyon-frame-3.png', 2), still(0, 'monterey-canyon-phone-drained.png', 1, { ctx: PHONE }));
+  if (!only || only === 'stills') jobs.push(still(0, 'monterey-canyon-frame-1.png', 1), still(7, 'monterey-canyon-frame-2.png', 2, { water: 0 }), still(6, 'monterey-canyon-frame-3.png', 2),
+    still(0, 'monterey-canyon-phone-drained.png', 1, { ctx: SHOT }), still(4, 'monterey-canyon-phone-stop4-drained.png', 2, { water: 0, ctx: SHOT }), still(9, 'monterey-canyon-phone-stop9-photo.png', 2, { more: true, ctx: SHOT }));
   if (!only || only === 'mobile') jobs.push(video('mobile', PHONE, 'monterey-canyon-tour.mp4', 4));
   if (!only || only === 'desktop') jobs.push(video('desktop', DESK, 'monterey-canyon-desktop.mp4', 4));
   await Promise.all(jobs);

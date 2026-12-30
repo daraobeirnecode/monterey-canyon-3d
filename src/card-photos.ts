@@ -8,8 +8,3 @@ const figure = (p: Photo) => `<figure class="photo"><img src="./${p.file}" width
 
 /** Photo block for one animal's card section, or an empty string when no verified photo exists. */
 export const photoHtml = (id: CreatureId): string => photosOf(id).map(figure).join('');
-
-/** Styles for photoHtml. Append to style.css, or inject once. */
-export const PHOTO_CSS = `
-.photo{margin:9px 0 10px}.photo img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover;border-radius:8px;background:#04121d}
-.photo figcaption{margin-top:5px;font-size:14.5px;line-height:1.32}.photo small{display:block;margin-top:2px;font-size:13px;color:var(--dim);overflow-wrap:anywhere}`;

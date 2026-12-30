@@ -1,8 +1,8 @@
 /**
  * Playwright checks for the production build. Run `npm run build` first.
- *   node scripts/verify.mjs [stops|drained|functions|perf]   (default: all, with frame timing last and alone)
- * A single group writes verify-<group>.json into frames-tmp/. `node scripts/verify.mjs merge` joins the four into verify-report.json.
- * The first three groups may run side by side. Run perf on its own, or its timings mean nothing.
+ *   node scripts/verify.mjs [stops|drained|functions|photos|perf]   (default: all, with frame timing last and alone)
+ * A single group writes verify-<group>.json into frames-tmp/. `node scripts/verify.mjs merge` joins the five into verify-report.json.
+ * All groups except perf may run side by side. Run perf on its own, or its timings mean nothing.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +28,7 @@ const report = { date: new Date().toISOString(), passed: false, renderer: null, 
 const check = (name, ok, detail) => { report.checks.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) }); if (!ok) console.log('FAIL', name, JSON.stringify(detail)); };
 const D = '__MONTEREY_DEBUG__';
 
-const GROUPS = ['stops', 'drained', 'functions', 'perf'], only = process.argv[2], want = (g) => !only || only === g, PART = (g) => path.join(ROOT, 'frames-tmp', `verify-${g}.json`);
+const GROUPS = ['stops', 'drained', 'functions', 'photos', 'perf'], only = process.argv[2], want = (g) => !only || only === g, PART = (g) => path.join(ROOT, 'frames-tmp', `verify-${g}.json`);
 if (only && only !== 'merge' && !GROUPS.includes(only)) throw new Error('Unknown group ' + only);
 fs.mkdirSync(path.join(ROOT, 'frames-tmp'), { recursive: true });
 function finish(file) {
@@ -94,6 +94,36 @@ async function drainedStop(mode, i) {
   const page = await open(mode, `?tour=1&stop=${i}&water=0`), n = `${mode} stop ${i} drained`; await page.waitForTimeout(500); const s = await state(page), px = await pixels(page), W = MODES[mode].viewport, card = await page.evaluate(() => { const b = document.querySelector('#card').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
   check(`${n}: daylight view of the walls`, s.drain === 1 && s.above && px.mean > 45 && px.sd > 6, px); check(`${n}: camera above the seafloor`, s.clearance > 0.15, +s.clearance.toFixed(2));
   if (i > 1) check(`${n}: animals visible and clear of the card`, s.subjects.every((q) => q.lineOfSight && q.x > 0 && q.x < W.width && q.y > 40 && q.y < W.height && !(q.x > card.x && q.x < card.x + card.w && q.y > card.y && q.y < card.y + card.h)), s.subjects.map((q) => ({ id: q.id, x: Math.round(q.x), y: Math.round(q.y), los: q.lineOfSight })));
+  await page.context().close();
+}
+
+/** Photos per stop, in card order: [file, license]. Vampire squid and phantom jelly have none. */
+const PHOTOS = { 2: [['larvacean', 'Public domain']], 3: [['barreleye', 'Public domain']], 4: [['comb', 'CC0 1.0']], 5: [['clams', 'Public domain']], 6: [['coral', 'Public domain'], ['siphonophore', 'Public domain']], 7: [['octopus', 'Public domain']], 8: [['dragonfish', 'CC0 1.0']], 9: [['whalefall', 'CC BY 2.0'], ['osedax', 'CC BY 4.0'], ['angler', 'Public domain']] };
+/** Card photos load as real JPEGs and carry their own label, credit and license. Then every view control is pressed at this stop. */
+async function photosAndToggles(mode, i) {
+  const page = await open(mode, `?tour=1&stop=${i}`), n = `${mode} stop ${i}`, want = PHOTOS[i] ?? [], hit = (s) => (mode === 'phone' ? page.tap(s) : page.click(s));
+  if (want.length) {
+    if (mode === 'phone') { check(`${n}: photos stay hidden in the collapsed sheet`, !(await page.isVisible('.photo'))); await hit('#more'); }
+    const figs = [];
+    for (const f of await page.$$('#card .photo')) {
+      await f.scrollIntoViewIfNeeded(); await f.$eval('img', (e) => e.decode());
+      figs.push(await f.evaluate((e) => { const im = e.querySelector('img'), b = e.getBoundingClientRect(), c = document.querySelector('#body').getBoundingClientRect(), s = e.querySelector('small'); return { src: im.src, w: im.naturalWidth, h: im.naturalHeight, alt: im.alt, inside: b.left >= c.left && b.right <= c.right, credit: s.textContent, links: [...s.querySelectorAll('a')].map((a) => [a.firstChild.textContent, a.href]) }; }));
+    }
+    const got = await Promise.all(figs.map(async (f) => { const r = await page.request.get(f.src); return [r.status(), r.headers()['content-type']]; }));
+    check(`${n}: every card photo loads (HTTP 200, image/jpeg)`, figs.length === want.length && figs.every((f, k) => f.src.endsWith(`/media/${want[k][0]}.jpg`) && f.w === 480 && f.h === 300 && f.inside && f.alt.length > 20 && got[k][0] === 200 && got[k][1] === 'image/jpeg'), { figs, got });
+    check(`${n}: every photo is labeled as a photo with credit and license`, figs.length === want.length && figs.every((f, k) => f.credit.startsWith('Photo: ') && f.links.length === 2 && f.links[0][0].length > 3 && f.links.every((l) => l[1].startsWith('https://')) && f.links[1][0] === want[k][1]), figs.map((f) => f.credit));
+    if (mode === 'phone') {
+      await page.waitForTimeout(700); const top = await page.evaluate(() => document.querySelector('#card').getBoundingClientRect().top), under = (await state(page)).labels.filter((l) => l.y + l.h > top + 1);
+      check(`${n}: no name slides under the open sheet`, !under.length, under); await hit('#more');
+    }
+  } else check(`${n}: no photo expected`, !(await page.$('#card .photo')));
+  const until = (k) => page.waitForFunction(([d, v]) => window[d].drain === v && window[d].settled, [D, k], { timeout: 16000 }), home = i ? 0 : 1;
+  await hit('#water'); await until(1 - home); const a = await state(page), px = await pixels(page); await hit('#water'); await until(home); const b = await state(page);
+  check(`${n}: Water toggle works both ways`, a.waterOn !== b.waterOn && a.above === (!i || a.drain === 1) && px.sd > 4, { a: a.drain, b: b.drain, px });
+  if (mode === 'phone') await hit('#layers');
+  await hit('#ve-25'); await page.waitForFunction((d) => window[d].exaggeration === 2.5 && window[d].settled, D); await hit('#contours'); await page.waitForFunction((d) => window[d].contours > 0.95, D); const c = await state(page), pc = await pixels(page);
+  await hit('#ve-1'); await hit('#contours'); await page.waitForFunction((d) => window[d].exaggeration === 1 && window[d].settled && window[d].contours < 0.05, D); const e = await state(page);
+  check(`${n}: 2.5x and contours switch on and off`, c.ve === 2.5 && pc.sd > 4 && e.ve === 1 && Math.abs(e.depth - b.depth) < 3 && c.clearance > 0.1, { ve: c.ve, depth: [b.depth, e.depth], clearance: c.clearance, pc });
   await page.context().close();
 }
 
@@ -185,7 +215,7 @@ async function interactions(mode) {
   await hit('#play'); await page.waitForFunction((d) => window[d].stopIndex === 4 && window[d].settled, D, { timeout: 9000 }); await hit('#play');
   check(`${mode}: auto-tour plays and pauses`, !(await state(page)).playing);
   await hit('#about-btn'); const about = await page.textContent('#about');
-  check(`${mode}: About panel`, (await page.isVisible('#about')) && ['GMRT v4.5.1', 'CC BY 4.0', '10.1029/2008GC002332', '10.1594/IEDA.100001', '2.5\u00d7', 'Not for navigation', '1695', '1329', 'NOAA NCEI', 'procedural', 'National Park Service', 'Public domain', 'visually removed', '1732'].every((k) => about.includes(k))); await hit('#ab-x');
+  check(`${mode}: About panel`, (await page.isVisible('#about')) && ['GMRT v4.5.1', 'CC BY 4.0', '10.1029/2008GC002332', '10.1594/IEDA.100001', '2.5\u00d7', 'Not for navigation', '1695', '1329', 'NOAA NCEI', 'procedural', 'National Park Service', 'Public domain', 'visually removed', '1732', 'Photos in the cards are real and credited individually', 'not taken from geologic or land-cover maps'].every((k) => about.includes(k))); await hit('#ab-x');
   await hit('#free'); const before = await page.evaluate((d) => window[d].subjects[0].x, D);
   if (mode === 'phone') {
     const c = await page.context().newCDPSession(page), P = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 400 }] });
@@ -229,7 +259,7 @@ let fatal = null;
 try {
   if (want('stops')) demChecks();
   // Function checks run together. Frame timing runs afterwards, alone.
-  const jobs = [...!want('functions') ? [] : Object.keys(MODES).flatMap((m) => [() => descent(m), () => interactions(m), () => reducedMotion(m), () => depthTools(m), () => water(m)]), ...!want('drained') ? [] : Object.keys(MODES).flatMap((m) => EXPECT.slice(1).map((_, i) => () => drainedStop(m, i + 1))), ...!want('stops') ? [] : Object.keys(MODES).flatMap((m) => EXPECT.map((_, i) => () => checkStop(m, i)))];
+  const jobs = [...!want('functions') ? [] : Object.keys(MODES).flatMap((m) => [() => descent(m), () => interactions(m), () => reducedMotion(m), () => depthTools(m), () => water(m)]), ...!want('photos') ? [] : Object.keys(MODES).flatMap((m) => EXPECT.map((_, i) => () => photosAndToggles(m, i))), ...!want('drained') ? [] : Object.keys(MODES).flatMap((m) => EXPECT.slice(1).map((_, i) => () => drainedStop(m, i + 1))), ...!want('stops') ? [] : Object.keys(MODES).flatMap((m) => EXPECT.map((_, i) => () => checkStop(m, i)))];
   const fails = []; await Promise.all(Array.from({ length: only ? 4 : 6 }, async () => { while (jobs.length) { const j = jobs.shift(); try { await j(); } catch (e) { fails.push(e.stack.split('\n').filter((l) => /Error|Timeout|verify\.mjs/.test(l)).slice(0, 3).join(' ')); } } }));
   check('all jobs completed', !fails.length, fails);
   if (want('perf')) { await perf('desktop'); await perf('phone'); }
