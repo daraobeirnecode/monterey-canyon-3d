@@ -1,17 +1,9 @@
 import * as THREE from 'three';
 import type { Dem } from './data';
+import { NOISE, SKY } from './atmosphere';
 import { G, G_DECL } from './optics';
 
-const N2 = /* glsl */ `
-float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
-float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.; a*=.5; } return s; }
-vec3 skyCol(vec3 d){
-  float h=max(d.y,0.), s=max(dot(d,uSun),0.);
-  vec3 c=mix(vec3(.50,.64,.80),vec3(.22,.40,.68),smoothstep(0.,.22,h)); c=mix(c,vec3(.085,.20,.43),smoothstep(.12,.85,h)); c=mix(hazeCol(d),c,smoothstep(-.01,.05,h));
-  c+=vec3(1.,.80,.55)*(pow(s,8.)*.16+pow(s,90.)*.45)+vec3(14.,11.,8.)*smoothstep(.99985,.99995,s);
-  float cl=fbm(d.xz/(h+.10)*vec2(.55,1.1)+2.)*smoothstep(.02,.10,h); c=mix(c,vec3(.93,.92,.90),smoothstep(.50,.86,cl*1.35)*.55); return c; }
-`;
+const N2 = NOISE + SKY;
 const sky = () => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
     uniforms: G, side: THREE.BackSide, depthTest: false, depthWrite: false,
@@ -26,18 +18,18 @@ export const makeSky = sky;
 
 /** Sea surface. From above: Fresnel sky reflection over see-through water. From below: Snell's window. */
 export function makeSea(dem: Dem) {
-  const g = new THREE.RingGeometry(0.1, 1, 128, 48); { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), k = (r ** 3 * 140000) / r; p.setXYZ(i, x * k, 0, y * k); } }
+  const g = new THREE.RingGeometry(0.004, 1, 128, 56); /* radius is cubed below, so this leaves no hole over the camera */ { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), k = (r ** 3 * 140000) / r; p.setXYZ(i, x * k, 0, y * k); } }
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...G, uBox: { value: new THREE.Vector4(dem.far.x0, dem.far.z0, dem.far.x1, dem.far.z1) } }, defines: dem.mobile ? { WAVES: 8 } : { WAVES: 12 },
     side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec3 vW; uniform float uSea; void main(){ vec4 w=vec4(position.x+cameraPosition.x,uSea,position.z+cameraPosition.z,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
     fragmentShader: G_DECL + N2 + /* glsl */ `varying vec3 vW; uniform vec4 uBox;
-    /** Slope of summed trochoidal waves, 110 m swell down to 1 m chop, each faded before it aliases. */
-    vec2 slope(vec2 p,float dist){ vec2 g=vec2(0.); float f=.057,a=.85,th=.75; vec2 w=vec2(noise(p*.011),noise(p*.011+7.))*3.;
-      for(int i=0;i<WAVES;i++){ float fade=1.-smoothstep(60./f,300./f,dist); vec2 d=vec2(cos(th),sin(th)); float ph=dot(p,d)*f+dot(w,d)*2.+uTime*sqrt(9.8*f)*.8+float(i)*1.7;
-        g+=d*cos(ph)*exp(sin(ph)-1.)*a*fade; th+=2.399*.62; f*=1.47; a*=.93; } return g*.16; }
+    /** Summed trochoidal waves, 110 m swell down to 1 m chop, each faded before it aliases. xy = slope, z = curvature, positive in troughs. */
+    vec3 slope(vec2 p,float dist){ vec3 g=vec3(0.); float f=.057,a=.85; vec2 w=vec2(noise(p*.011),noise(p*.011+7.))*3.;
+      for(int i=0;i<WAVES;i++){ float fade=1.-smoothstep(60./f,300./f,dist); float th=.75+1.3*sin(float(i)*2.399+.6); /* spread about the wind */ vec2 d=vec2(cos(th),sin(th)); float ph=dot(p,d)*f+dot(w,d)*2.+uTime*sqrt(9.8*f)*.8+float(i)*1.7;
+        float cs=cos(ph), sn=sin(ph), ex=exp(sn-1.)*a*fade; g+=vec3(d*cs,cs*cs-sn)*ex; f*=1.47; a*=.93; } return g*.16; }
     void main(){
-      vec3 v=vW-cameraPosition; float dist=length(v); v/=dist; vec2 s=slope(vW.xz,dist);
+      vec3 v=vW-cameraPosition; float dist=length(v); v/=dist; vec3 s=slope(vW.xz,dist);
       if(uAbove>.5){
         vec3 n=normalize(vec3(-s.x,1.,-s.y)); vec3 r=reflect(v,n); r.y=abs(r.y)+.015;
         float wind=fbm(vW.xz*vec2(.00022,.00042)); float c=max(dot(-v,n),0.);
@@ -51,10 +43,15 @@ export function makeSea(dem: Dem) {
         gl_FragColor=vec4(col,a)*(1.-smoothstep(.75,1.,uDrain));
       } else {
         // Refraction to air inside the 48.6 degree cone, total internal reflection outside it.
-        vec3 n=normalize(vec3(s.x*2.2/(1.+dist*.012),-1.,s.y*2.2/(1.+dist*.012))); float c=dot(-v,n), k=1.-1.777*(1.-c*c); vec3 col;
-        vec3 deep=waterCol(normalize(vec3(v.x,-abs(v.y)*.6,v.z)))*1.15;
-        { float kk=max(k,0.); vec3 t=normalize(1.333*v+(1.333*c-sqrt(kk))*n); t.y=abs(t.y)+.02; float F=max(.02+.98*pow(1.-sqrt(kk),5.),1.-smoothstep(.0,.22,k));
-          col=mix(skyCol(t)*vec3(.55,1.,.98)*1.5,deep,F); col+=vec3(.9,1.,.9)*pow(max(dot(t,uSun),0.),40.)*3.; }
+        float am=1.35/(1.+dist*.005); vec3 n=normalize(vec3(s.x*am,-1.,s.y*am)); float c=dot(-v,n), k=1.-1.777*(1.-c*c); vec3 col;
+        // Outside the window the surface is a mirror of the darker water below, broken by the same waves.
+        vec3 deep=waterCol(normalize(vec3(v.x+s.x*1.6,-abs(v.y)*.6-.05,v.z+s.y*1.6)))*(1.05+.45*clamp(s.z*am,-1.,1.));
+        { float kk=max(k,0.); vec3 t=normalize(1.333*v+(1.333*c-sqrt(kk))*n); t.y=abs(t.y)+.02;
+          // Scattering along the path softens the rim of the window with distance.
+          float soft=mix(.10,.55,1.-exp(-dist/90.)), F=max(.02+.98*pow(1.-sqrt(kk),5.),1.-smoothstep(-soft*.25,soft,k));
+          // Crests act as lenses, troughs spread the light.
+          float lens=clamp(1.-s.z*1.5/(1.+dist*.02),.35,2.4);
+          col=mix(skyCol(t)*vec3(.50,.92,.95)*lens,deep,F); float sd=max(dot(t,uSun),0.); col+=vec3(1.,.98,.82)*(pow(sd,320.)*5.+pow(sd,30.)*.32)*lens*(1.-F); }
         vec3 T=exp(-uExt*dist*.8); float f=1.-exp(-uKs*dist*1.0); gl_FragColor=vec4(col*T+waterCol(v)*f,1.);
       }
     }`,
@@ -76,9 +73,9 @@ export function makeSnow(count: number) {
       vec3 w=mod(q-cameraPosition,box)-box*.5+cameraPosition; vec4 mv=viewMatrix*vec4(w,1.); gl_Position=projectionMatrix*mv; float d=length(mv.xyz);
       // Mostly sub-millimetre specks, with a few aggregates several millimetres across.
       float mm=(.30+1.1*pow(fract(aS.y*13.7),4.)+3.6*pow(fract(aS.y*71.3),18.))*(cl<.5?.7:cl<1.5?1.2:1.9); float px=uPx*mm*.001/max(d,.05)*2.2;
-      float lit=lampAt(mv.xyz)*1.5; float amb=dot(uWMid,vec3(.3,.5,.4))*.8;
+      float core=0.; for(int i=0;i<2;i++) core=max(core,smoothstep(.86,.985,dot(normalize(mv.xyz-uLampP[i]),uLampD[i]))); float lit=lampAt(mv.xyz)*mix(.55,2.1,core); /* flakes flare as they cross the beam core */ float amb=dot(uWMid,vec3(.3,.5,.4))*.8;
       vA=smoothstep(box*.5,box*.36,d)*smoothstep(.12,.34,d)*min(1.,px*px/2.2)*step(w.y,uSea-.05)*(1.-uAbove)*uFade/(1.+max(0.,px-7.)*.16);
-      vC=vec3(1.,.95,.86)*exp(-uExt*d*1.6)*min(lit,2.6)+uWHi*.25*amb*8.*.3; vK=aS.y*50.; gl_PointSize=clamp(px,1.5,26.); }`,
+      vC=vec3(1.,.95,.86)*exp(-uExt*d*1.6)*min(lit,3.)+uWHi*.25*amb*8.*.3; vK=aS.y*50.; gl_PointSize=clamp(px,1.5,26.); }`,
     fragmentShader: 'varying float vA,vK; varying vec3 vC; void main(){ vec2 q=gl_PointCoord-.5; float a=atan(q.y,q.x), r=length(q)*(1.+.22*sin(a*2.+vK)+.10*sin(a*3.+vK*3.)); float k=exp(-r*r*26.)*smoothstep(.5,.36,r)*vA; if(k<.003) discard; gl_FragColor=vec4(vC*k,1.); }' }));
   m.frustumCulled = false; m.renderOrder = 20; return { mesh: m, uPx, uFade };
 }

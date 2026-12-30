@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AIR } from './atmosphere';
 
 /**
  * One set of optics for every material. The uniforms below are attached to all built-in
@@ -20,8 +21,11 @@ export const G = {
   uContour: { value: 0 },
 };
 const unit = (az: number, el: number) => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
-/** Sun directions. In air: low golden-hour light from the west-northwest, a real summer-evening position here. Underwater: higher, for the shafts. */
-export const SUN_AIR = unit(292, 17), SUN_SEA = new THREE.Vector3(-0.62, 0.42, 0.30).normalize();
+/**
+ * Sun directions. In air: 12 degrees up at azimuth 290, which the sun really reaches at this latitude near the June solstice.
+ * Terrain shadows follow this value. Underwater: higher, for the shafts.
+ */
+export const SUN_AIR = unit(290, 12), SUN_SEA = new THREE.Vector3(-0.62, 0.42, 0.30).normalize();
 export const LAMP = { angle: 0.56, penumbra: 0.85, decay: 1.65 };
 
 export const G_DECL = /* glsl */ `
@@ -29,7 +33,7 @@ uniform float uTime,uVE,uAbove,uDrain,uKs,uDownH,uCamY,uRay,uCaus,uPlume,uLampI,
 uniform vec3 uSun,uWHi,uWMid,uWLo,uExt;
 uniform vec3 uLampP[2]; uniform vec3 uLampD[2];
 vec3 waterCol(vec3 d){ return d.y>0. ? mix(uWMid,uWHi,pow(d.y,1.35)) : mix(uWMid,uWLo,pow(min(1.,-d.y*1.7),.7)); }
-vec3 hazeCol(vec3 d){ float s=max(dot(normalize(vec3(d.x,.05,d.z)),normalize(vec3(uSun.x,.05,uSun.z))),0.); return mix(vec3(.50,.62,.74),vec3(.86,.80,.70),s*s*.7); }
+${AIR}
 /** 1 inside the mapped surroundings, easing to 0 toward their rim, where everything has become haze. */
 float mapped(vec2 p,vec4 b){ return smoothstep(140000.,75000.,length(p-(b.xy+b.zw)*.5)); }
 /** Light reaching a point from the headlights, ignoring surface orientation. View space. */
@@ -40,12 +44,12 @@ vec3 medium(vec3 col,vec3 vp,vec3 dW,float wy){
   if(uAbove>.5){
     if(wy<uSea){ // seen through the sea surface: depth-tinted, with clarity raised so the canyon shows
       float dep=(uSea-wy)/uVE, path=dep*.95+min(r,12000.)*.004*smoothstep(0.,300.,dep);
-      vec3 T=exp(-path*vec3(.0046,.00085,.00042)); vec3 S=mix(vec3(.018,.150,.175),vec3(.0012,.010,.036),smoothstep(40.,1150.,dep));
-      col=col*T*mix(1.,.95,smoothstep(0.,6.,dep))+S*(1.-T.g)*.8;
+      // From high up the clarity is exaggerated. Near the surface it returns to coastal water, so the sea reads as sea.
+      float low=smoothstep(5000.,150.,uCamY-uSea);
+      vec3 T=exp(-path*mix(vec3(.0046,.00085,.00042),vec3(.30,.085,.075),low*low)); vec3 S=mix(vec3(.018,.150,.175),vec3(.0012,.010,.036),smoothstep(40.,1150.,dep));
+      col=col*T*mix(1.,.95,smoothstep(0.,6.,dep))+S*(1.-T.g)*mix(.8,.38,low);
     }
-    // Air thins with height (8 km scale), so a high camera looks through less haze than a low one.
-    float cy=max(uCamY,1.), thin=8000.*(1.-exp(-cy/8000.))/cy;
-    float h=1.-exp(-r*thin/mix(420000.,190000.,uDrain)); res=mix(col,hazeCol(dW),h);
+    res=airMedium(col,r,dW,wy);
   } else { vec3 T=exp(-uExt*r); float s=1.-exp(-uKs*r); res=col*T+waterCol(dW)*s; }
   return res;
 }`;
@@ -54,7 +58,12 @@ const C = THREE.ShaderChunk as Record<string, string>;
 C.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV; varying float vFogY;\n#endif';
 C.fog_vertex = '#ifdef USE_FOG\nvFogV=mvPosition.xyz; { vec4 fw=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfw=instanceMatrix*fw;\n#endif\nvFogY=(modelMatrix*fw).y; }\n#endif';
 C.fog_pars_fragment = `#ifdef USE_FOG\nvarying vec3 vFogV; varying float vFogY;\nuniform vec3 fogColor; uniform float fogDensity;\n${G_DECL}\n#endif`;
-C.fog_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb=medium(gl_FragColor.rgb,vFogV,normalize((vec4(vFogV,0.)*viewMatrix).xyz),vFogY);\n#endif';
+/** While the sea level moves, a wet band and a thin foam line mark its edge on the ground. Width is in pixels, so it stays fine on the flat shelf. */
+C.fog_fragment = /* glsl */ `#ifdef USE_FOG
+{ float px=max(fwidth(vFogY),1e-4), up=(vFogY-uSea)/px;
+  if(uAbove>.5&&uDrain>.002&&uDrain<.95){ float on=smoothstep(.002,.05,uDrain)*smoothstep(.95,.85,uDrain); gl_FragColor.rgb*=1.-.38*on*step(0.,up)*exp(-max(up,0.)/5.); gl_FragColor.rgb+=vec3(.27,.29,.30)*on*exp(-min(up*up,40.)*.9); }
+  gl_FragColor.rgb=medium(gl_FragColor.rgb,vFogV,normalize((vec4(vFogV,0.)*viewMatrix).xyz),vFogY); }
+#endif`;
 C.lights_pars_begin = C.lights_pars_begin.replace('light.color *= getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay );',
   'light.color *= getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay );\n#ifdef USE_FOG\nlight.color *= exp(-uExt*lightDistance*.8);\n#endif');
 THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.uniforms, G); };
@@ -67,11 +76,11 @@ const KEYS: Key[] = [
   { d: 0, hi: [0.20, 0.62, 0.66], mid: [0.035, 0.22, 0.25], lo: [0.008, 0.07, 0.09], ext: [0.12, 0.022, 0.018], ks: 0.013, amb: 1.5, sun: 1.6, ray: 1, caus: 1, lamp: 0, down: 50 },
   { d: 80, hi: [0.055, 0.40, 0.46], mid: [0.010, 0.080, 0.14], lo: [0.003, 0.034, 0.05], ext: [0.12, 0.016, 0.012], ks: 0.0092, amb: 1.1, sun: 0.9, ray: 1, caus: 0.35, lamp: 0, down: 70 },
   { d: 200, hi: [0.010, 0.13, 0.25], mid: [0.0022, 0.027, 0.062], lo: [0.0008, 0.009, 0.022], ext: [0.12, 0.022, 0.017], ks: 0.0085, amb: 0.42, sun: 0.18, ray: 0.5, caus: 0, lamp: 0.55, down: 100 },
-  { d: 300, hi: [0.0030, 0.050, 0.125], mid: [0.0009, 0.0115, 0.032], lo: [0.0004, 0.0040, 0.0115], ext: [0.060, 0.028, 0.025], ks: 0.0090, amb: 0.20, sun: 0.04, ray: 0.22, caus: 0, lamp: 1, down: 120 },
-  { d: 600, hi: [0.0009, 0.0165, 0.052], mid: [0.0004, 0.0042, 0.0140], lo: [0.0002, 0.0015, 0.0048], ext: [0.055, 0.031, 0.030], ks: 0.0105, amb: 0.085, sun: 0, ray: 0, caus: 0, lamp: 1, down: 150 },
-  { d: 1000, hi: [0.0005, 0.0072, 0.0250], mid: [0.0003, 0.0022, 0.0076], lo: [0.0002, 0.0009, 0.0028], ext: [0.055, 0.032, 0.031], ks: 0.013, amb: 0.045, sun: 0, ray: 0, caus: 0, lamp: 1, down: 180 },
-  { d: 2000, hi: [0.0004, 0.0036, 0.0125], mid: [0.0002, 0.0013, 0.0044], lo: [0.0001, 0.0006, 0.0018], ext: [0.055, 0.032, 0.031], ks: 0.015, amb: 0.025, sun: 0, ray: 0, caus: 0, lamp: 1, down: 200 },
-  { d: 4000, hi: [0.0003, 0.0026, 0.0090], mid: [0.0002, 0.0010, 0.0034], lo: [0.0001, 0.0005, 0.0014], ext: [0.055, 0.032, 0.031], ks: 0.016, amb: 0.02, sun: 0, ray: 0, caus: 0, lamp: 1, down: 200 },
+  { d: 300, hi: [0.0030, 0.050, 0.125], mid: [0.0009, 0.0115, 0.032], lo: [0.0004, 0.0040, 0.0115], ext: [0.060, 0.028, 0.025], ks: 0.0108, amb: 0.20, sun: 0.04, ray: 0.22, caus: 0, lamp: 1, down: 120 },
+  { d: 600, hi: [0.0009, 0.0165, 0.052], mid: [0.0004, 0.0042, 0.0140], lo: [0.0002, 0.0015, 0.0048], ext: [0.055, 0.031, 0.030], ks: 0.0135, amb: 0.085, sun: 0, ray: 0, caus: 0, lamp: 1, down: 150 },
+  { d: 1000, hi: [0.0005, 0.0072, 0.0250], mid: [0.0003, 0.0022, 0.0076], lo: [0.0002, 0.0009, 0.0028], ext: [0.055, 0.032, 0.031], ks: 0.0170, amb: 0.045, sun: 0, ray: 0, caus: 0, lamp: 1, down: 180 },
+  { d: 2000, hi: [0.0004, 0.0036, 0.0125], mid: [0.0002, 0.0013, 0.0044], lo: [0.0001, 0.0006, 0.0018], ext: [0.055, 0.032, 0.031], ks: 0.0195, amb: 0.025, sun: 0, ray: 0, caus: 0, lamp: 1, down: 200 },
+  { d: 4000, hi: [0.0003, 0.0026, 0.0090], mid: [0.0002, 0.0010, 0.0034], lo: [0.0001, 0.0005, 0.0014], ext: [0.055, 0.032, 0.031], ks: 0.0210, amb: 0.02, sun: 0, ray: 0, caus: 0, lamp: 1, down: 200 },
 ];
 const BOUNCE = new THREE.Color('#c3c6cc');
 export interface Rig { hemi: THREE.HemisphereLight; sun: THREE.DirectionalLight; lamps: THREE.SpotLight[] }
@@ -82,7 +91,7 @@ export function updateOptics(depth: number, depthBelow: number, above: boolean, 
   L.sun.position.copy(G.uSun.value).multiplyScalar(1000);
   if (above) {
     G.uRay.value = G.uCaus.value = G.uLampI.value = 0; L.lamps.forEach((l) => { l.intensity = 0; });
-    const low = drain * Math.min(1, depthBelow / 400); /* bounced light inside the drained canyon */ L.hemi.color.set('#a9c4e6').lerp(BOUNCE, low); L.hemi.groundColor.set('#6d6250'); L.hemi.intensity = 1.05 - 0.3 * drain + 0.75 * low; L.sun.color.set('#ffd9a6'); L.sun.intensity = 5.2 + 1.6 * drain - 2.2 * low; return;
+    const low = drain * Math.min(1, depthBelow / 400); /* bounced light inside the drained canyon */ L.hemi.color.set('#a9c0e0').lerp(BOUNCE, low * 0.75); L.hemi.groundColor.set('#64594c'); L.hemi.intensity = 0.95 - 0.2 * drain + 0.7 * low; L.sun.color.set('#ffc98a'); L.sun.intensity = 7.6 + 1.8 * drain - 3 * low; return;
   }
   let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].d < depth) i++;
   const a = KEYS[i], b = KEYS[i + 1], t = Math.min(1, Math.max(0, (depth - a.d) / (b.d - a.d))), m = (x: number, y: number) => x + (y - x) * t;
