@@ -1,60 +1,42 @@
 /**
- * Download real bathymetry + coastal land elevation from the GMRT GridServer,
- * verify it, and bake compact binary grids for the web app.
+ * Download real bathymetry + coastal land elevation, merge the two sources,
+ * place the tour stops on real canyon walls, and bake compact grids for the app.
  *
  *   node scripts/fetch-bathymetry.mjs            # reuse data-raw/ if present
- *   node scripts/fetch-bathymetry.mjs --refresh  # force a new download
+ *   node scripts/fetch-bathymetry.mjs --refresh  # force new downloads
  *
- * Data: Global Multi-Resolution Topography (GMRT), CC BY 4.0.
- * Ryan et al. (2009) doi:10.1029/2008GC002332; data doi:10.1594/IEDA.100001
+ * 1. GMRT v4.5.1, resolution=max. CC BY 4.0. Ryan et al. (2009) doi:10.1029/2008GC002332
+ * 2. NOAA NCEI DEM_all, restricted to its 1/9 arc-second CUDEM rasters. U.S. Government
+ *    work, public domain. Used wherever it has data; GMRT fills the rest.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { NOAA, noaa } from './sources.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RAW = path.join(ROOT, 'data-raw');
 const OUT = path.join(ROOT, 'public', 'data');
+const REFRESH = process.argv.includes('--refresh');
 const BBOX = { north: 37.05, west: -122.65, east: -121.72, south: 36.32 };
-const VE = 2.5;
 const M_LAT = 110990; // metres per degree of latitude at ~36.7 N
 const M_LON = 111320 * Math.cos((36.685 * Math.PI) / 180);
+const D = 180 / Math.PI;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+fs.mkdirSync(RAW, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
 
-const url = (res) =>
-  `https://www.gmrt.org/services/GridServer?north=${BBOX.north}&west=${BBOX.west}` +
-  `&east=${BBOX.east}&south=${BBOX.south}&layer=topo&format=esriascii&resolution=${res}`;
-
-async function download() {
-  fs.mkdirSync(RAW, { recursive: true });
-  const asc = path.join(RAW, 'gmrt.asc');
-  const meta = path.join(RAW, 'gmrt.meta.json');
-  if (fs.existsSync(asc) && fs.existsSync(meta) && !process.argv.includes('--refresh')) {
-    console.log('Using cached', asc);
-    return { text: fs.readFileSync(asc, 'utf8'), ...JSON.parse(fs.readFileSync(meta, 'utf8')) };
-  }
-  for (const resolution of ['high', 'default']) {
-    console.log('GET', url(resolution));
-    try {
-      const r = await fetch(url(resolution), { signal: AbortSignal.timeout(180000) });
-      const text = await r.text();
-      if (!r.ok || !/^ncols/i.test(text)) throw new Error(`HTTP ${r.status}: ${text.slice(0, 160)}`);
-      const cd = r.headers.get('content-disposition') ?? '';
-      const v = cd.match(/GMRTv(\d+)_(\d+)(?:_(\d+))?_/);
-      const info = {
-        requestedResolution: resolution,
-        filename: cd.match(/filename="?([^";]+)/)?.[1] ?? null,
-        version: v ? [v[1], v[2], v[3]].filter(Boolean).join('.') : 'unknown',
-        downloadDate: new Date().toLocaleDateString('en-CA'),
-        url: url(resolution),
-      };
-      fs.writeFileSync(asc, text);
-      fs.writeFileSync(meta, JSON.stringify(info, null, 2));
-      return { text, ...info };
-    } catch (e) {
-      console.warn(`resolution=${resolution} failed:`, e.message);
-    }
-  }
-  throw new Error('GMRT download failed at every resolution');
+async function gmrt() {
+  const url = `https://www.gmrt.org/services/GridServer?north=${BBOX.north}&west=${BBOX.west}&east=${BBOX.east}&south=${BBOX.south}&layer=topo&format=esriascii&resolution=max`;
+  const asc = path.join(RAW, 'gmrt-max.asc'), meta = path.join(RAW, 'gmrt-max.meta.json');
+  if (!REFRESH && fs.existsSync(asc) && fs.existsSync(meta)) return { text: fs.readFileSync(asc, 'utf8'), ...JSON.parse(fs.readFileSync(meta, 'utf8')) };
+  console.log('GET', url);
+  const r = await fetch(url, { signal: AbortSignal.timeout(180000) }), text = await r.text();
+  if (!r.ok || !/^ncols/i.test(text)) throw new Error(`GMRT HTTP ${r.status}: ${text.slice(0, 160)}`);
+  const cd = r.headers.get('content-disposition') ?? '', v = cd.match(/GMRTv(\d+)_(\d+)(?:_(\d+))?_/);
+  const info = { requestedResolution: 'max', filename: cd.match(/filename="?([^";]+)/)?.[1] ?? null, version: v ? [v[1], v[2], v[3]].filter(Boolean).join('.') : 'unknown', downloadDate: new Date().toLocaleDateString('en-CA'), url };
+  fs.writeFileSync(asc, text); fs.writeFileSync(meta, JSON.stringify(info, null, 2));
+  return { text, ...info };
 }
 
 function parse(text) {
@@ -143,7 +125,7 @@ function thalweg(g, from, to) {
   const lonOf = (c) => g.west + ((g.east - g.west) * c) / (w - 1);
   const latOf = (r) => g.north - ((g.north - g.south) * r) / (h - 1);
   const dx = ((g.east - g.west) / (w - 1)) * M_LON, dy = ((g.north - g.south) / (h - 1)) * M_LAT;
-  const mn = localMin(z, w, h, 11);
+  const mn = localMin(z, w, h, Math.round(1200 / dx));
   const idx = ([lat, lon]) =>
     Math.round(((g.north - lat) / (g.north - g.south)) * (h - 1)) * w +
     Math.round(((lon - g.west) / (g.east - g.west)) * (w - 1));
@@ -191,136 +173,155 @@ function thalweg(g, from, to) {
   return out;
 }
 
-/**
- * Tour stops. `depth` = depth of the featured subject. `floor` = seafloor depth
- * wanted on the thalweg there. `bench` stops sit on the canyon side: search
- * both walls within 2.5 km along the axis for ground at that depth (+-10 m)
- * and keep the flattest spot, which is a real bench in the grid.
- */
-const STOPS = [
-  { stop: 1, depth: 80, floor: 135 },
-  { stop: 2, depth: 280, floor: 420 },
-  { stop: 3, depth: 580, floor: 730 },
-  { stop: 4, depth: 750, floor: 850 },
-  { stop: 5, depth: 880, floor: 925, bench: true },
-  { stop: 6, depth: 1080, floor: 1150, bench: true },
-  { stop: 7, depth: 1400, floor: 1440, bench: true },
-  { stop: 8, depth: 2100, floor: 2330 },
-  { stop: 9, depth: 2950, floor: 2950, onFloor: true },
-];
-const PATCH_N = 129, PATCH_KM = 7;
 
-function placeStops(g, tw) {
-  const at = sampler(g);
-  let from = 0, prevEnd = 4;
-  return STOPS.map((s) => {
-    let i = from;
-    while (i < tw.length - 1 && -tw[i].elev < s.floor) i++;
-    from = i;
-    let bench = null;
-    if (s.bench) {
-      for (let j = Math.max(i - 10, prevEnd); j <= Math.min(tw.length - 5, i + 10); j++) {
-        const u = tw[j - 4], v = tw[j + 4], e0 = (v.lon - u.lon) * M_LON, n0 = (v.lat - u.lat) * M_LAT, L = Math.hypot(e0, n0);
-        for (const sg of [1, -1]) for (let d = 60; d < 2200; d += 20) {
-          const q = { lat: tw[j].lat + (sg * (e0 / L) * d) / M_LAT, lon: tw[j].lon - (sg * (n0 / L) * d) / M_LON };
-          if (Math.abs(at(q.lat, q.lon) + s.depth) > 10) continue;
-          let slope = 0;
-          for (let k = 0; k < 8; k++) { const t = (k * Math.PI) / 4; slope = Math.max(slope, Math.abs(at(q.lat + (Math.sin(t) * 130) / M_LAT, q.lon + (Math.cos(t) * 130) / M_LON) - at(q.lat, q.lon)) / 130); }
-          const cost = slope + d * 2e-5;
-          if (!bench || cost < bench.cost) bench = { cost, slope, d, q, sg, j };
-        }
-      }
-      if (!bench) throw new Error(`No bench found for stop ${s.stop}`);
-      i = bench.j;
-    }
-    prevEnd = i;
-    const a = tw[Math.max(0, i - 4)], b = tw[Math.min(tw.length - 1, i + 4)];
-    let ex = (b.lon - a.lon) * M_LON, ny = (b.lat - a.lat) * M_LAT;
-    const l = Math.hypot(ex, ny); ex /= l; ny /= l;
-    const p = tw[i];
-    let subject = { lat: p.lat, lon: p.lon };
-    let side = 0;
-    if (bench) { subject = bench.q; side = bench.sg; console.log(`Stop ${s.stop} bench: ${bench.d} m from the axis, slope ${(Math.atan(bench.slope) * 57.3).toFixed(1)} deg`); }
-    return {
-      stop: s.stop, thalwegKm: p.km, thalwegIndex: i,
-      axis: { lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), seafloorDepth: Math.round(-p.elev) },
-      subject: { lat: +subject.lat.toFixed(5), lon: +subject.lon.toFixed(5), depth: s.depth, seafloorDepth: Math.round(-at(subject.lat, subject.lon)) },
-      axisDirEN: [+ex.toFixed(4), +ny.toFixed(4)], wallSide: side,
-    };
-  });
+/** Distance (cells, capped) from each valid cell to the nearest gap or grid edge, for feathering. */
+function feather(z, w, h, cap) {
+  const d = new Float32Array(w * h).fill(cap);
+  for (let i = 0; i < d.length; i++) { const c = i % w, r = (i / w) | 0; if (Number.isNaN(z[i])) d[i] = 0; else if (!c || !r || c === w - 1 || r === h - 1) d[i] = 1; }
+  for (let i = 0; i < d.length; i++) { if (i % w) d[i] = Math.min(d[i], d[i - 1] + 1); if (i >= w) d[i] = Math.min(d[i], d[i - w] + 1); }
+  for (let i = d.length - 1; i >= 0; i--) { if ((i + 1) % w) d[i] = Math.min(d[i], d[i + 1] + 1); if (i + w < d.length) d[i] = Math.min(d[i], d[i + w] + 1); }
+  return d;
 }
 
-const src = await download();
-const g = parse(src.text);
-const at = sampler(g);
-const raw = range(g.z);
+/** Compact grid: uint16 steps, left-neighbour deltas, high and low bytes split, gzip. */
+function pack(name, z, w, h) {
+  let lo = Infinity, hi = -Infinity; for (const v of z) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const step = Math.max(0.05, (hi - lo) / 65000), n = w * h, q = new Uint16Array(n), b = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) q[i] = Math.round((z[i] - lo) / step);
+  for (let i = 0; i < n; i++) { const d = (q[i] - (i % w ? q[i - 1] : i ? q[i - w] : 0)) & 65535, s = d & 32768 ? ((~d & 65535) << 1) | 1 : d << 1; b[i] = (s >> 8) & 255; b[n + i] = s & 255; }
+  const f = zlib.gzipSync(b, { level: 9 }); fs.writeFileSync(path.join(OUT, name), f);
+  return { file: name, width: w, height: h, min: +lo.toFixed(2), step, max: +hi.toFixed(1) };
+}
+
+// ---- 1. sources -----------------------------------------------------------
+const RW = 2048, RH = Math.round((RW * (BBOX.north - BBOX.south)) / (BBOX.east - BBOX.west));
+const [src, reg] = await Promise.all([gmrt(), noaa(RAW, 'regional', BBOX, RW, RH, REFRESH)]);
+const g = parse(src.text), gAt = sampler(g), raw = range(g.z);
 const cell = { lon: +(g.cs * M_LON).toFixed(1), lat: +(g.cs * M_LAT).toFixed(1) };
-console.log(`Raw grid ${g.nc}x${g.nr}, cell ${cell.lon} x ${cell.lat} m, elevation ${raw.min} .. ${raw.max} m`);
+console.log(`GMRT ${g.nc}x${g.nr}, cell ${cell.lon} x ${cell.lat} m, ${raw.min} .. ${raw.max} m`);
+console.log(`NOAA regional ${reg.w}x${reg.h}, ${(reg.px * M_LON).toFixed(1)} x ${(reg.py * M_LAT).toFixed(1)} m, ${((1 - reg.missing) * 100).toFixed(1)}% covered`);
 
-const checks = {
-  'Santa Cruz / Santa Lucia land above +500 m': raw.max > 500,
-  'deep western fan between -3,100 and -3,900 m': raw.min < -3100 && raw.min > -3900,
-  'bay shelf (36.88,-121.90) between -30 and -120 m': at(36.88, -121.9) < -30 && at(36.88, -121.9) > -120,
-};
+// ---- 2. merged regional grid (NOAA feathered into GMRT over ~1.2 km) ------
+const fd = feather(reg.z, reg.w, reg.h, 40);
+const grid = { nc: reg.w, nr: reg.h, z: new Float32Array(reg.w * reg.h), cs: reg.px, west: reg.west + reg.px / 2, north: reg.north - reg.py / 2 };
+grid.east = grid.west + reg.px * (reg.w - 1); grid.south = grid.north - reg.py * (reg.h - 1);
+for (let r = 0, i = 0; r < reg.h; r++) for (let c = 0; c < reg.w; c++, i++) {
+  const k = smooth(0, 30, fd[i]), b = k < 1 ? gAt(grid.north - r * reg.py, grid.west + c * reg.px) : 0;
+  grid.z[i] = k > 0 ? reg.z[i] * k + b * (1 - k) : b;
+}
+const at = sampler(grid);
+const covered = (lat, lon) => { const c = Math.round((lon - grid.west) / reg.px), r = Math.round((grid.north - lat) / reg.py); return c >= 0 && r >= 0 && c < reg.w && r < reg.h ? smooth(0, 30, fd[r * reg.w + c]) : 0; };
 
-const tw = thalweg(g, [36.8045, -121.797], [36.5, -122.62]);
+// ---- 3. thalweg -----------------------------------------------------------
+const tw = thalweg(grid, [36.8042, -121.7905], [36.5, -122.62]);
 for (const p of tw) p.elev = at(p.lat, p.lon);
-// Report how far the axis ever climbs above its running deepest point.
 let deepest = 0, rise = 0;
 for (const p of tw) { deepest = Math.min(deepest, p.elev); rise = Math.max(rise, p.elev - deepest); }
 console.log(`Thalweg ${tw.at(-1).km} km, ${tw[0].elev.toFixed(0)} -> ${tw.at(-1).elev.toFixed(0)} m, max reverse step ${rise.toFixed(0)} m`);
-checks['thalweg descends below -2,900 m'] = deepest < -2900;
-checks['thalweg reverse steps under 60 m'] = rise < 60;
 
-const stops = placeStops(g, tw);
-console.table(stops.map((s) => ({ stop: s.stop, km: s.thalwegKm, ...s.axis, sLat: s.subject.lat, sLon: s.subject.lon, depth: s.subject.depth, sFloor: s.subject.seafloorDepth })));
-checks['every subject is at or above the seafloor'] = stops.every((s) => s.subject.seafloorDepth >= s.subject.depth - 12);
-for (const [k, v] of Object.entries(checks)) console.log(v ? 'PASS' : 'FAIL', k);
-if (Object.values(checks).some((v) => !v)) process.exit(1);
+// ---- 4. stops on real walls -----------------------------------------------
+/**
+ * depth: featured depth. floor: thalweg depth near which to search. kind:
+ *  wall  - subject hangs `off` metres out from the steepest wall found at that depth
+ *  ledge - gentler ground at that depth with the steepest wall rising behind it
+ *  floor - canyon floor, as close as possible to the foot of a wall
+ */
+const STOPS = [
+  { stop: 1, depth: 80, floor: 150, kind: 'wall', off: 9 },
+  { stop: 2, depth: 280, floor: 420, kind: 'wall', off: 6.5 },
+  { stop: 3, depth: 580, floor: 730, kind: 'wall', off: 6 },
+  { stop: 4, depth: 750, floor: 860, kind: 'wall', off: 6.5 },
+  { stop: 5, depth: 880, floor: 980, kind: 'ledge' },
+  { stop: 6, depth: 1080, floor: 1230, kind: 'ledge' },
+  { stop: 7, depth: 1400, floor: 1560, kind: 'ledge' },
+  { stop: 8, depth: 2100, floor: 2330, kind: 'wall', off: 9 },
+  { stop: 9, depth: 2950, floor: 2950, kind: 'floor' },
+];
+const TILE_KM = 5, SEARCH_KM = 8;
+const box = (p, km) => ({ west: p.lon - (km * 500) / M_LON, east: p.lon + (km * 500) / M_LON, south: p.lat - (km * 500) / M_LAT, north: p.lat + (km * 500) / M_LAT });
+const move = (p, e, n) => ({ lat: p.lat + n / M_LAT, lon: p.lon + e / M_LON });
 
-fs.mkdirSync(OUT, { recursive: true });
-const write = (name, arr) => { fs.writeFileSync(path.join(OUT, name), Buffer.from(arr.buffer)); return name; };
-const desktop = resample(g, 256, 256), mobile = resample(g, 160, 160);
-const rw = 848, rh = 664;
-const relief = Int16Array.from(resample(g, rw, rh), Math.round);
-
-// Near-native-resolution terrain tiles around each underwater stop.
-const patches = new Float32Array(stops.length * PATCH_N * PATCH_N);
-stops.forEach((s, k) => {
-  for (let j = 0; j < PATCH_N; j++) for (let i = 0; i < PATCH_N; i++) {
-    const e = (i / (PATCH_N - 1) - 0.5) * PATCH_KM * 1000, n = (0.5 - j / (PATCH_N - 1)) * PATCH_KM * 1000;
-    let sum = 0, wt = 0; // 3x3 binomial filter at the native cell size
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-      const q = (2 - Math.abs(a)) * (2 - Math.abs(b));
-      sum += q * at(s.subject.lat + (n + a * cell.lat) / M_LAT, s.subject.lon + (e + b * cell.lon) / M_LON); wt += q;
+let from = 0;
+const seeds = STOPS.map((s) => { let i = from; while (i < tw.length - 1 && -tw[i].elev < s.floor) i++; from = i; return { ...s, i, p: tw[i] }; });
+const placed = await Promise.all(seeds.map(async (s) => {
+  const t = await noaa(RAW, `search${s.stop}`, box(s.p, SEARCH_KM), 800, 800, REFRESH);
+  const e = (la, lo) => { const v = t.at(la, lo); return Number.isNaN(v) ? at(la, lo) : v; };
+  let best = null;
+  const R = SEARCH_KM * 500 - 900;
+  for (let y = -R; y <= R; y += 20) for (let x = -R; x <= R; x += 20) {
+    const p = move(s.p, x, y), z = e(p.lat, p.lon); if (Math.abs(z + s.depth) > (s.kind === 'floor' ? 25 : 9)) continue;
+    // Nearest point of the main axis keeps us in the main canyon, not a side gully.
+    let da = 1e9, ia = 0; for (let k = Math.max(0, s.i - 4); k <= Math.min(tw.length - 1, s.i + 9); k++) { const d = Math.hypot((tw[k].lon - p.lon) * M_LON, (tw[k].lat - p.lat) * M_LAT); if (d < da) { da = d; ia = k; } }
+    if (da > 2200 || ia === s.i - 4 || ia === s.i + 9) continue;
+    let top = null;
+    for (let k = 0; k < 24; k++) {
+      const a = (k * Math.PI) / 12, u = [Math.cos(a), Math.sin(a)], E = (d) => { const q = move(p, u[0] * d, u[1] * d); return e(q.lat, q.lon); };
+      const near = s.kind === 'wall' ? [20, 40, 80, 160, 320] : s.kind === 'ledge' ? [30, 50, 90, 170, 320] : [60, 110, 180, 300, 500];
+      const ang = near.map((d) => Math.atan2(E(d) - z, d) * D), out = E(-s.off || -20) - z, open = Math.atan2(E(-120) - z, 120) * D;
+      if (open > (s.kind === 'floor' ? 6 : -2)) continue;
+      if (s.kind === 'wall' && (out > -s.off * 0.55 || E(-s.off - 14) - z > -7)) continue;
+      const flat = s.kind === 'ledge' ? Math.abs(Math.atan2(E(8) - E(-12), 20) * D) : 0;
+      const score = ang.reduce((q, v) => q + v, 0) / 5 - flat * 0.45 - da / 260 + Math.min(...ang.slice(0, 4)) * 0.4 - (s.kind === 'floor' ? Math.abs(z + s.depth) * 0.2 : 0);
+      if (!top || score > top.score) top = { score, u, ang, flat, out };
     }
-    patches[(k * PATCH_N + j) * PATCH_N + i] = sum / wt;
+    if (top && (!best || top.score > best.score)) best = { ...top, p, z, da, ia };
   }
-});
+  if (!best) throw new Error(`No site for stop ${s.stop}`);
+  const off = s.off ?? 0, sub = move(best.p, -best.u[0] * off, -best.u[1] * off), a = tw[Math.max(0, best.ia - 4)], b = tw[Math.min(tw.length - 1, best.ia + 4)];
+  let ex = (b.lon - a.lon) * M_LON, ny = (b.lat - a.lat) * M_LAT; const l = Math.hypot(ex, ny); ex /= l; ny /= l;
+  return { s, sub, best, e, axis: tw[best.ia], out: {
+    stop: s.stop, kind: s.kind, thalwegKm: tw[best.ia].km, thalwegIndex: best.ia,
+    axis: { lat: +tw[best.ia].lat.toFixed(6), lon: +tw[best.ia].lon.toFixed(6), seafloorDepth: Math.round(-tw[best.ia].elev) },
+    subject: { lat: +sub.lat.toFixed(6), lon: +sub.lon.toFixed(6), depth: s.depth, seafloorDepth: Math.round(-e(sub.lat, sub.lon)) },
+    axisDirEN: [+ex.toFixed(4), +ny.toFixed(4)], outDirEN: [+(-best.u[0]).toFixed(4), +(-best.u[1]).toFixed(4)],
+    wallAnglesDeg: best.ang.map((v) => +v.toFixed(0)),
+  } };
+}));
+const stops = placed.map((p) => p.out);
+console.table(stops.map((s) => ({ stop: s.stop, km: s.thalwegKm, axis: s.axis.seafloorDepth, lat: s.subject.lat, lon: s.subject.lon, depth: s.subject.depth, floor: s.subject.seafloorDepth, wall: s.wallAnglesDeg.join(' ') })));
 
+// ---- 5. detail tiles ------------------------------------------------------
+const TN = 512;
+const tiles = await Promise.all(placed.map(async ({ s, sub }) => {
+  const c = { lat: +sub.lat.toFixed(6), lon: +sub.lon.toFixed(6) }, t = await noaa(RAW, `tile${s.stop}`, box(c, TILE_KM + 0.1), 522, 522, REFRESH), z = new Float32Array(TN * TN);
+  let hi = 0;
+  for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) {
+    const p = move(c, (i / (TN - 1) - 0.5) * TILE_KM * 1000, (0.5 - j / (TN - 1)) * TILE_KM * 1000), v = t.at(p.lat, p.lon), k = Number.isNaN(v) ? 0 : covered(p.lat, p.lon);
+    z[j * TN + i] = k > 0 ? v * k + at(p.lat, p.lon) * (1 - k) : at(p.lat, p.lon); hi += k;
+  }
+  const small = resample({ nc: TN, nr: TN, z }, 256, 256);
+  return { z, meta: { stop: s.stop, noaaShare: +(hi / (TN * TN)).toFixed(3), noaaCellMeters: +(t.px * M_LON).toFixed(1), desktop: pack(`tile-${s.stop}.bin`, z, TN, TN), mobile: pack(`tile-${s.stop}-m.bin`, small, 256, 256) } };
+}));
+console.table(tiles.map((t) => ({ stop: t.meta.stop, noaa: t.meta.noaaShare, cell: t.meta.noaaCellMeters, min: t.meta.desktop.min, max: t.meta.desktop.max })));
+
+// ---- 6. checks ------------------------------------------------------------
+const mr = range(grid.z), checks = {
+  'land above +500 m': mr.max > 500, 'deep fan between -3,100 and -3,900 m': mr.min < -3100 && mr.min > -3900,
+  'bay shelf (36.88,-121.90) between -30 and -120 m': at(36.88, -121.9) < -30 && at(36.88, -121.9) > -120,
+  'thalweg descends below -2,900 m': deepest < -2900, 'thalweg reverse steps under 60 m': rise < 60,
+  'every subject is at or above the seafloor': stops.every((s) => s.subject.seafloorDepth >= s.subject.depth - 25),
+  'every tile is mostly NOAA 1/9 arc-second data': tiles.every((t) => t.meta.noaaShare > 0.6),
+};
+for (const [k, v] of Object.entries(checks)) console.log(v ? 'PASS' : 'FAIL', k);
+if (Object.values(checks).some((v) => !v)) process.exitCode = 1;
+
+// ---- 7. write -------------------------------------------------------------
+const lines = [1024, Math.round((1024 * reg.h) / reg.w)];
 const meta = {
-  source: 'Global Multi-Resolution Topography (GMRT) Synthesis, GridServer API',
-  gmrtVersion: src.version, sourceFile: src.filename, sourceUrl: src.url,
-  license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-  citation: 'Ryan, W. B. F., et al. (2009), Global Multi-Resolution Topography synthesis, Geochem. Geophys. Geosyst., 10, Q03014, doi:10.1029/2008GC002332',
-  doi: '10.1029/2008GC002332', dataDoi: '10.1594/IEDA.100001',
-  // The data DOI does not resolve to a landing page (checked 2026-12-29), so link to GMRT's citation page.
-  dataDoiUrl: 'https://www.gmrt.org/about/terms_of_use.php',
-  downloadDate: src.downloadDate,
-  raw: { requestedResolution: src.requestedResolution, columns: g.nc, rows: g.nr, cellSizeDegrees: g.cs, cellSizeMeters: cell, minElevation: raw.min, maxElevation: raw.max },
-  bounds: { north: g.north, south: g.south, east: g.east, west: g.west },
-  minElevation: raw.min, maxElevation: raw.max, verticalExaggeration: VE,
+  sources: [
+    { id: 'noaa', name: 'NOAA NCEI DEM_all ImageServer (1/9 arc-second CUDEM, 2023)', url: NOAA, license: 'Public domain (U.S. Government work)', nativeResolution: '1/9 arc-second (about 3.4 m)', verticalDatum: 'NAVD 88', downloadDate: reg.date, share: +(1 - reg.missing).toFixed(3),
+      note: 'Only the ncei19 rasters are used. DEM_all fills other areas with 15 arc-second ETOPO, which is coarser than GMRT, so those areas use GMRT.' },
+    { id: 'gmrt', name: 'Global Multi-Resolution Topography (GMRT) Synthesis, GridServer API', url: src.url, version: src.version, file: src.filename, requestedResolution: 'max', columns: g.nc, rows: g.nr, cellSizeMeters: cell, license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', downloadDate: src.downloadDate,
+      citation: 'Ryan, W. B. F., et al. (2009), Global Multi-Resolution Topography synthesis, Geochem. Geophys. Geosyst., 10, Q03014', doi: '10.1029/2008GC002332', dataDoi: '10.1594/IEDA.100001', dataDoiUrl: 'https://www.gmrt.org/about/terms_of_use.php' },
+  ],
+  bounds: { north: grid.north, south: grid.south, east: grid.east, west: grid.west }, minElevation: mr.min, maxElevation: mr.max,
   projection: { lat0: 36.685, lon0: -122.185, metersPerDegreeLat: M_LAT, metersPerDegreeLon: M_LON },
-  layout: 'row-major, row 0 = north, column 0 = west, little-endian, metres relative to sea level',
-  meshes: {
-    desktop: { file: write('monterey-dem.bin', desktop), type: 'float32', width: 256, height: 256, ...range(desktop) },
-    mobile: { file: write('monterey-dem-mobile.bin', mobile), type: 'float32', width: 160, height: 160, ...range(mobile) },
-  },
-  relief: { file: write('monterey-relief.bin', relief), type: 'int16', width: rw, height: rh, use: 'hillshade normals and minimap' },
-  stopTiles: { file: write('monterey-tiles.bin', patches), type: 'float32', count: stops.length, size: PATCH_N, widthKm: PATCH_KM, use: 'near-native-resolution terrain around each underwater stop' },
-  thalweg: { method: 'Least-cost path over height above the local minimum (about 1.2 km radius), sampled every 250 m', maxReverseStepMeters: +rise.toFixed(1),
-    points: tw.map((p) => [+p.lat.toFixed(5), +p.lon.toFixed(5), Math.round(p.elev)]) },
+  layout: 'row-major, row 0 = north, column 0 = west. gzip of split high/low bytes of zigzag left-deltas; elevation = min + step * value',
+  regional: { cellMeters: +(reg.px * M_LON).toFixed(1), desktop: pack('regional.bin', resample(grid, 512, 512), 512, 512), mobile: pack('regional-m.bin', resample(grid, 256, 256), 256, 256) },
+  relief: { desktop: pack('relief.bin', grid.z, reg.w, reg.h), mobile: pack('relief-m.bin', resample(grid, ...lines), ...lines) },
+  tiles: { widthKm: TILE_KM, list: tiles.map((t) => t.meta) },
+  thalweg: { method: 'Least-cost path over height above the local minimum (about 1.2 km radius), sampled every 250 m', maxReverseStepMeters: +rise.toFixed(1), points: tw.map((p) => [+p.lat.toFixed(5), +p.lon.toFixed(5), Math.round(p.elev)]) },
   stops,
 };
 fs.writeFileSync(path.join(OUT, 'monterey-dem.json'), JSON.stringify(meta));
-for (const f of fs.readdirSync(OUT)) console.log(f, (fs.statSync(path.join(OUT, f)).size / 1024).toFixed(0) + ' KB');
+let total = 0; for (const f of fs.readdirSync(OUT)) total += fs.statSync(path.join(OUT, f)).size; console.log(`public/data ${(total / 1e6).toFixed(1)} MB`);

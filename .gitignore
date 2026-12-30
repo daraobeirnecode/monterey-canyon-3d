@@ -12,3 +12,6 @@ run-claude.ps1
 *.gdb
 *.aprx
 *.log
+PROMPT-v2.txt
+run-claude-v2.ps1
+claude-done.txt

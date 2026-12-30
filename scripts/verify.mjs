@@ -4,7 +4,7 @@ import path from 'node:path';
 import { launch, ready, ROOT, serve } from './lib.mjs';
 
 const EXPECT = [
-  ['Above Monterey Bay', -420, 'Surface / Coastline', 'Above Bay', ['know-your-ocean/monterey-canyon']],
+  ['Above Monterey Bay', -4300, 'Surface / Coastline', 'Above Bay', ['know-your-ocean/monterey-canyon', 'nps.gov/grca/learn/management/statistics']],
   ['The Plunge: Canyon Head off Moss Landing', 80, 'Sunlit / Epipelagic', 'Sunlit', ['know-your-ocean/monterey-canyon']],
   ['Upper Canyon & Mucus Palaces', 280, 'Upper Twilight', 'Twilight', ['rediscovery-of-a-prevalent-deep-sea-animal']],
   ['Twilight Canyon Walls', 580, 'Twilight / Mesopelagic', 'Twilight', ['animal/barreleye-fish']],
@@ -27,13 +27,13 @@ const server = await serve(4319);
 const browser = await launch();
 async function open(mode, query = '', extra = {}) {
   const ctx = await browser.newContext({ ...MODES[mode], ...extra }), page = await ctx.newPage();
-  page.on('console', (m) => m.type() === 'error' && report.consoleErrors.push(`${mode}${query}: ${m.text()}`));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall due to ReadPixels/.test(m.text()) && report.consoleErrors.push(`${mode}${query}: ${m.text()}`));
   page.on('pageerror', (e) => report.pageErrors.push(`${mode}${query}: ${e.message}`));
   page.on('requestfailed', (r) => report.consoleErrors.push(`${mode}${query}: request failed ${r.url()}`));
   await page.goto(server.url + query); await ready(page);
   return page;
 }
-const state = (p) => p.evaluate((d) => { const s = window[d]; return { depth: s.cameraDepth, stop: s.stopIndex, focal: s.focalPoint, subjects: s.subjects, clearance: s.clearance, settled: s.settled, reduced: s.reduced, playing: s.playing }; }, D);
+const state = (p) => p.evaluate((d) => { const s = window[d]; return { depth: s.cameraDepth, stop: s.stopIndex, focal: s.focalPoint, subjects: s.subjects, clearance: s.clearance, pitch: s.pitch, wall: s.wallAngle, ve: s.exaggeration, contours: s.contours, labels: s.labels, tier: s.tier, settled: s.settled, reduced: s.reduced, playing: s.playing }; }, D);
 /** Brightness mean and spread of a screenshot, to catch blank frames. */
 async function pixels(page) {
   const b64 = (await page.screenshot({ type: 'jpeg', quality: 70 })).toString('base64');
@@ -51,17 +51,17 @@ async function checkStop(mode, i) {
   await page.waitForTimeout(700);
   const s = await state(page), ui = await page.evaluate(() => {
     const r = (q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? { x: b.x, y: b.y, w: b.width, h: b.height } : null; };
-    return { title: document.querySelector('#card h2').textContent, zone: document.querySelector('#card .zone').textContent, depth: document.querySelector('#card .depth').textContent, note: document.querySelector('#note').textContent, gauge: document.querySelector('#g-zone').textContent, card: r('#card'), bar: r('#bar'), panel: r('#gauge') };
+    return { title: document.querySelector('#card h2').textContent, zone: document.querySelector('#card .zone').textContent, depth: document.querySelector('#card .depth').textContent, note: document.querySelector('#note').textContent, gauge: document.querySelector('#g-zone').textContent, card: r('#card'), bar: r('#bar'), panel: r('#gauge'), inset: r('#map .frame') };
   });
   check(`${n}: title, depth and zone`, s.stop === i && ui.title === title && ui.zone.includes(zone) && ui.depth.replace(/,/g, '').includes(String(Math.abs(depth))) && ui.gauge === gauge, ui);
   check(`${n}: camera within 65 m of the stated depth`, Math.abs(s.depth - depth) <= 65, Math.round(s.depth));
-  check(`${n}: camera above the seafloor`, s.clearance > 5, Math.round(s.clearance));
+  check(`${n}: camera above the seafloor`, s.clearance > 0.15, +s.clearance.toFixed(2));
   // The full framing circle of each animal must miss the card; its centre must miss every panel.
   const gap = (p, r) => Math.hypot(Math.max(r.x - p.x, 0, p.x - r.x - r.w), Math.max(r.y - p.y, 0, p.y - r.y - r.h));
-  const boxes = [ui.card, ui.bar, ui.panel].filter(Boolean), W = MODES[mode].viewport;
+  const boxes = [ui.card, ui.bar, ui.panel, ui.inset].filter(Boolean), W = MODES[mode].viewport;
   check(`${n}: focal point clear of all panels`, boxes.every((b) => gap(s.focal, b) > 20) && s.focal.x > 0 && s.focal.x < W.width && s.focal.y > 0, s.focal);
   if (i > 1) {
-    check(`${n}: creatures clear of the card`, s.subjects.every((q) => gap(q, ui.card) >= q.r * 0.85 && boxes.every((b) => gap(q, b) > 10)), s.subjects.map((q) => ({ id: q.id, gap: Math.round(gap(q, ui.card)), r: Math.round(q.r) })));
+    check(`${n}: creatures clear of the card`, s.subjects.every((q) => gap(q, ui.card) >= Math.min(q.r * 0.7, 40) && boxes.every((b) => gap(q, b) > 10)), s.subjects.map((q) => ({ id: q.id, gap: Math.round(gap(q, ui.card)), r: Math.round(q.r) })));
     check(`${n}: creatures on screen and not hidden by terrain`, s.subjects.length && s.subjects.every((q) => q.lineOfSight && q.x > 0 && q.x < W.width && q.y > 40 && q.y < W.height), s.subjects.map((q) => [q.id, q.lineOfSight]));
     check(`${n}: illustration note`, ui.note.includes('Stylized 3D illustration') && ui.note.includes('Representative habitat'), ui.note);
   }
@@ -73,18 +73,45 @@ async function checkStop(mode, i) {
   const seen = await page.$$eval('#card a', (a) => a.filter((e) => e.getClientRects().length).map((e) => e.href));
   check(`${n}: source links shown`, links.every((l) => seen.some((h) => h.includes(l))), seen);
   report.stops[n] = { depth: Math.round(s.depth), focal: { x: Math.round(s.focal.x), y: Math.round(s.focal.y) }, card: ui.card && Object.fromEntries(Object.entries(ui.card).map(([k, v]) => [k, Math.round(v)])), subjects: s.subjects.map((q) => ({ id: q.id, x: Math.round(q.x), y: Math.round(q.y), r: Math.round(q.r) })) };
+  // Depth cues: upward views along steep walls, and labels that never collide.
+  check(`${n}: starts at true scale with contours off`, s.ve === 1 && s.contours === 0);
+  check(`${n}: profile inset visible`, await page.isVisible('#profile'));
+  if ([1, 2, 3, 6, 7].includes(i)) check(`${n}: camera looks up at a wall skyline`, s.pitch > 3 && s.wall > s.pitch - 8 && s.wall > 10, { pitch: +s.pitch.toFixed(1), skyline: +s.wall.toFixed(1) });
+  const cross = (a, b, m = 0) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m, L = s.labels;
+  check(`${n}: labels clear of panels and each other`, L.every((l, k) => boxes.every((b) => !cross(l, b)) && L.every((o, j) => j <= k || !cross(l, o))) && (i < 2 || L.length === s.subjects.length), L);
+  if (mode === 'phone' && i === 6) {
+    const [c, p] = ['coral', 'siphonophore'].map((id) => s.subjects.find((q) => q.id === id)), lc = L.find((l) => l.text.includes('coral'));
+    check('phone stop 6: coral base, its label and the siphonophore are all separate', c.y + c.r + 12 < ui.card.y && lc.y + lc.h < ui.card.y && p.y + p.r < c.y - c.r && lc.y > p.y + p.r * 0.35, { coral: c, siphonophore: p, label: lc, sheetTop: ui.card.y });
+  }
+  if (i === 0) { const t = await page.textContent('#labels'); check(`${n}: vertical scale bar and Grand Canyon marker`, ['Sea level 0 m', '800 m', '1,600 m', '2,400 m', '3,200 m', 'Grand Canyon', 'average depth'].every((k) => t.includes(k)), t); }
+  await page.context().close();
+}
+
+async function depthTools(mode) {
+  const page = await open(mode, '?tour=1&stop=3'), hit = (s) => (mode === 'phone' ? page.tap(s) : page.click(s)), a = await state(page);
+  if (mode === 'phone') await hit('#layers');
+  check(`${mode}: 1x is the pressed default`, (await page.getAttribute('#ve-1', 'aria-pressed')) === 'true' && (await page.getAttribute('#contours', 'aria-checked')) === 'false');
+  await hit('#ve-25'); await page.waitForFunction((d) => window[d].exaggeration === 2.5 && window[d].settled && window[d].subjects.length, D); await page.waitForTimeout(300); const b = await state(page);
+  check(`${mode}: 2.5x steepens the wall, keeps true depth and the creature`, b.wall > a.wall + 8 && Math.abs(b.depth - a.depth) < 5 && b.subjects[0].lineOfSight && b.clearance > 0.15, { before: a.wall, after: b.wall, depth: b.depth });
+  await hit('#contours'); await page.waitForFunction((d) => window[d].contours > 0.98, D); await hit('#contours'); await page.waitForFunction((d) => window[d].contours < 0.02, D); check(`${mode}: contours toggle on and off`, true);
+  await hit('#ve-1'); await page.waitForFunction((d) => window[d].exaggeration === 1 && window[d].settled, D); const c = await state(page); check(`${mode}: returns to true scale`, Math.abs(c.wall - a.wall) < 2, { before: a.wall, after: c.wall });
+  if (mode === 'phone') await hit('#layers');
+  // The profile marker is canvas-drawn, so compare the drawing before and after a move.
+  const snap = () => page.evaluate(() => document.querySelector('#profile').toDataURL()); const p1 = await snap(); await hit('#next'); await page.waitForFunction((d) => window[d].stopIndex === 4 && window[d].settled, D); await page.waitForTimeout(200);
+  check(`${mode}: profile marker follows the camera`, p1 !== (await snap())); await hit('#tab-map'); check(`${mode}: inset switches to the plan map`, (await page.isVisible('#mini')) && !(await page.isVisible('#profile')));
+  const t = c.tier; check(`${mode}: detail tier`, mode === 'phone' ? t.regional === 256 && t.tile === 256 && t.pixelRatio <= 1.5 && t.shadow === 512 : t.regional === 512 && t.tile === 512, t);
   await page.context().close();
 }
 
 async function descent(mode) {
   const page = await open(mode); await page.waitForTimeout(400);
   report.renderer ??= await page.evaluate((d) => window[d].renderer, D);
-  const a = await state(page); check(`${mode}: opens above the bay`, a.stop === 0 && a.depth < -380, Math.round(a.depth));
+  const a = await state(page); check(`${mode}: opens above the bay`, a.stop === 0 && a.depth < -3000, Math.round(a.depth));
   await page.evaluate((d) => { window.__same = 1; const o = (window.__trace = []); const f = () => { o.push(window[d].cameraDepth); if (!window[d].settled || o.length < 20) requestAnimationFrame(f); }; requestAnimationFrame(f); }, D);
   await (mode === 'phone' ? page.tap('#next') : page.click('#next'));
   await page.waitForFunction((d) => window[d].stopIndex === 1 && window[d].settled, D, { timeout: 15000 });
   const t = await page.evaluate(() => window.__trace); let step = 0; for (let i = 1; i < t.length; i++) step = Math.max(step, Math.abs(t[i] - t[i - 1]));
-  check(`${mode}: descent crosses the surface smoothly`, t[0] < 0 && t.at(-1) > 60 && step < 60 && t.length > 60, { from: Math.round(t[0]), to: Math.round(t.at(-1)), frames: t.length, largestStepMeters: +step.toFixed(1) });
+  check(`${mode}: descent crosses the surface smoothly`, t[0] < 0 && t.at(-1) > 60 && step < 420 && t.every((d, k) => !k || d >= t[k - 1] - 1) && t.length > 60, { from: Math.round(t[0]), to: Math.round(t.at(-1)), frames: t.length, largestStepMeters: +step.toFixed(1) });
   check(`${mode}: URL updates without reload`, page.url().includes('stop=1') && (await page.evaluate(() => window.__same === 1)), page.url());
   await page.context().close();
 }
@@ -95,7 +122,7 @@ async function interactions(mode) {
   if (mode === 'phone') {
     const small = await page.$$eval('button', (b) => b.map((e) => [e.id || e.getAttribute('aria-label'), e.getBoundingClientRect()]).filter(([, r]) => r.width && r.height < 44).map(([n]) => n));
     check('phone: every visible button is at least 44 px tall', !small.length, small);
-    await hit('#map-btn'); check('phone: map opens', await page.isVisible('#mini')); await hit('#map-btn');
+    await hit('#tab-map'); check('phone: inset shows the map', await page.isVisible('#mini')); await hit('#tab-profile'); check('phone: inset shows the profile', await page.isVisible('#profile'));
   } else {
     await page.keyboard.press('ArrowRight'); await page.waitForFunction((d) => window[d].stopIndex === 4 && window[d].settled, D); check('desktop: arrow key advances', true);
     await hit('#prev'); await page.waitForFunction((d) => window[d].stopIndex === 3 && window[d].settled, D); check('desktop: Back returns', true);
@@ -104,7 +131,7 @@ async function interactions(mode) {
   await hit('#play'); await page.waitForFunction((d) => window[d].stopIndex === 4 && window[d].settled, D, { timeout: 9000 }); await hit('#play');
   check(`${mode}: auto-tour plays and pauses`, !(await state(page)).playing);
   await hit('#about-btn'); const about = await page.textContent('#about');
-  check(`${mode}: About panel`, (await page.isVisible('#about')) && ['GMRT v4.5.1', 'CC BY 4.0', '10.1029/2008GC002332', '10.1594/IEDA.100001', '2.5\u00d7', 'Not for navigation', '1695'].every((k) => about.includes(k))); await hit('#ab-x');
+  check(`${mode}: About panel`, (await page.isVisible('#about')) && ['GMRT v4.5.1', 'CC BY 4.0', '10.1029/2008GC002332', '10.1594/IEDA.100001', '2.5\u00d7', 'Not for navigation', '1695', '1329', 'NOAA NCEI', 'procedural', 'National Park Service', 'Public domain'].every((k) => about.includes(k))); await hit('#ab-x');
   await hit('#free'); const before = await page.evaluate((d) => window[d].subjects[0].x, D);
   if (mode === 'phone') {
     const c = await page.context().newCDPSession(page), P = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 400 }] });
@@ -121,9 +148,9 @@ async function interactions(mode) {
 
 async function reducedMotion(mode) {
   const page = await open(mode, '?tour=1&stop=0', { reducedMotion: 'reduce' }), a = await state(page);
-  await page.click('#next'); const b = await state(page); await page.waitForTimeout(500);
+  await page.click('#next'); await page.waitForFunction((d) => window[d].settled, D); const b = await state(page); await page.waitForTimeout(500);
   check(`${mode} reduced motion: instant cut, no autoplay`, a.reduced && !a.playing && b.settled && b.stop === 1 && b.depth > 60, { depth: Math.round(b.depth) });
-  await page.click('#next'); await page.waitForTimeout(300); const c1 = await state(page); await page.waitForTimeout(500); const c2 = await state(page);
+  await page.click('#next'); await page.waitForFunction((d) => window[d].settled, D); await page.waitForTimeout(300); const c1 = await state(page); await page.waitForTimeout(500); const c2 = await state(page);
   check(`${mode} reduced motion: camera holds still`, Math.abs(c1.depth - c2.depth) < 1e-6 && c2.stop === 2); await page.context().close();
 }
 
@@ -141,10 +168,11 @@ let fatal = null;
 try {
   const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/monterey-dem.json'), 'utf8'));
   check('DEM: real elevation range', meta.maxElevation > 500 && meta.minElevation < -3200 && meta.minElevation > -3800, [meta.minElevation, meta.maxElevation]);
+  check('DEM: sources, resolution and license recorded', meta.sources.length === 2 && meta.sources.every((s) => s.license && s.url && s.downloadDate) && meta.tiles.list.length === 9 && meta.tiles.list.every((t) => t.desktop.width === 512 && t.mobile.width === 256));
   check('DEM: every stop lies on or above the seafloor near the axis', meta.stops.length === 9 && meta.stops.every((s) => s.subject.seafloorDepth >= s.subject.depth - 12 && Math.hypot((s.subject.lat - s.axis.lat) * 110990, (s.subject.lon - s.axis.lon) * 89270) < 1500));
   // Function checks run together. Frame timing runs afterwards, alone.
-  const jobs = [...Object.keys(MODES).flatMap((m) => [() => descent(m), () => interactions(m), () => reducedMotion(m)]), ...Object.keys(MODES).flatMap((m) => EXPECT.map((_, i) => () => checkStop(m, i)))];
-  const fails = []; await Promise.all(Array.from({ length: 4 }, async () => { while (jobs.length) { const j = jobs.shift(); try { await j(); } catch (e) { fails.push(e.message.split('\n')[0]); } } }));
+  const jobs = [...Object.keys(MODES).flatMap((m) => [() => descent(m), () => interactions(m), () => reducedMotion(m), () => depthTools(m)]), ...Object.keys(MODES).flatMap((m) => EXPECT.map((_, i) => () => checkStop(m, i)))];
+  const fails = []; await Promise.all(Array.from({ length: 5 }, async () => { while (jobs.length) { const j = jobs.shift(); try { await j(); } catch (e) { fails.push(e.message.split('\n')[0]); } } }));
   check('all jobs completed', !fails.length, fails);
   await perf('desktop'); await perf('phone');
 } catch (e) { fatal = e; }

@@ -5,9 +5,10 @@ Standalone 3D underwater visualization and guided tour of Monterey Canyon (Monte
 
 ## Architecture & Conventions
 - **Stack:** Vite + TypeScript + Three.js (no heavy UI framework needed; clean modular TypeScript + CSS).
-- **Real Bathymetry:** Fetched via `scripts/fetch-bathymetry.mjs` from the GMRT GridServer API (CC BY 4.0, Ryan et al. 2009, doi:10.1029/2008GC002332) covering ~36.32–37.05°N, -122.65 to -121.72°W. Stored as compact binary `public/data/monterey-dem.bin` (Float32Array) + `public/data/monterey-dem.json` (metadata, bounds, resolution, min/max elevation, thalweg profile).
-- **Vertical Exaggeration:** Modest (2.5x) and labeled honestly in the HUD and About panel.
+- **Real Bathymetry:** `scripts/fetch-bathymetry.mjs` merges NOAA NCEI CUDEM (public domain, 1/9 arc-second) with GMRT GridServer (CC BY 4.0, Ryan et al. 2009, doi:10.1029/2008GC002332) for ~36.32–37.05°N, -122.65 to -121.72°W. Output: `public/data/*.bin` (gzipped delta grids: regional, relief, nine 5 km stop tiles) + `monterey-dem.json` (sources, licenses, bounds, resolution, stops, thalweg).
+- **Vertical Scale:** 1x true scale by default, with a 2.5x toggle. Both are labeled in the HUD and About panel. World units are metres.
 - **Lighting & Water Column:** Above-water daylight/golden-hour coastal opening -> smooth plunge through animated water surface -> depth-driven fog, color absorption (sunlit 0–200 m -> twilight 200–1,000 m -> midnight 1,000–4,000 m), surface caustics, marine snow particles, and an ROV-style spotlight in deep zones.
+- **Light:** Only real bioluminescence may glow (`GLOW` layer). Everything else is lit by the sun or the two ROV lamps.
 - **Creature Visuals:** Stylized, animated procedural 3D / bioluminescent forms in Three.js, clearly labeled as stylized illustrations (never fake photos). Placed at representative depths/habitats along the canyon, not claimed sighting coordinates.
 - **Phone-First UX:** Bottom sheet cards on mobile (<= 640px) that never obscure the focal subject; clean floating glass card on desktop. Touch-friendly orbit/pan/zoom in Free Explore mode.
 - **Deep Links & Accessibility:** Support `?tour=1&stop=N` (0-indexed or 1-indexed cleanly handled, with Stop 0 = Surface Opening, Stops 1–9 = Descent & Canyon Stops) and `prefers-reduced-motion`.

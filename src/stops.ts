@@ -6,8 +6,12 @@ export interface Placement { id: CreatureId; at: [number, number, number]; atPho
 export interface Stop {
   title: string; depth: number; zone: string; text: string;
   creatures: Creature[]; sources: Source[];
-  /** Camera placement: az in degrees from the up-canyon direction (from the open-canyon direction on bench stops). */
-  view: { az: number; dist: number; lift: number; phoneDist?: number; /** focus height above the seafloor (floor stops) */ h?: number };
+  /**
+   * Camera framing in true metres. az: degrees from the outward wall direction. pitch: camera tilt, positive looks up.
+   * drop: degrees the subject sits below the view centre. h: subject height above the seafloor (ledge and floor stops).
+   * pad: radius of the cleared shelf under seafloor subjects.
+   */
+  view: { az: number; dist: number; pitch: number; drop: number; phoneDist?: number; phoneDrop?: number; phonePitch?: number; h?: number; pad?: number; lamp?: number };
   place: Placement[];
 }
 
@@ -18,17 +22,17 @@ export const ILLUSTRATION_NOTE = 'Stylized 3D illustration \u2022 Representative
 
 export const STOPS: Stop[] = [
   {
-    title: 'Above Monterey Bay', depth: -420, zone: 'Surface / Coastline',
-    text: 'The bay curves from Santa Cruz past Moss Landing to the Monterey Peninsula. Beneath it lies Monterey Canyon, one of the deepest submarine canyons on the U.S. West Coast. Its walls, trenches and meanders rival the Grand Canyon in size.',
-    creatures: [], sources: [canyonPage],
-    view: { az: 0, dist: 0, lift: 0 }, place: [],
+    title: 'Above Monterey Bay', depth: -4300, zone: 'Surface / Coastline',
+    text: 'This slice through the bay shows what the surface hides. Monterey Canyon is one of the deepest submarine canyons on the U.S. West Coast. Its walls rise as much as 1,700 m, about the average depth of the Grand Canyon, and the deepest seafloor on this map lies 3,283 m down.',
+    creatures: [], sources: [canyonPage, { label: 'National Park Service: Grand Canyon statistics', url: 'https://www.nps.gov/grca/learn/management/statistics.htm' }],
+    view: { az: 0, dist: 0, pitch: 0, drop: 0 }, place: [],
   },
   {
     title: 'The Plunge: Canyon Head off Moss Landing', depth: 80, zone: 'Sunlit / Epipelagic Zone',
     text: 'The canyon begins within a few hundred meters of shore. Waves carry sand along the coast and pile it up here. When it slumps, turbidity currents rush down the axis, carrying sediment and carbon to the deep sea.',
     creatures: [],
     sources: [canyonPage, { label: 'USGS: Monterey Canyon and vicinity (OFR 2016-1072)', url: 'https://pubs.usgs.gov/publication/ofr20161072' }],
-    view: { az: 172, dist: 6, lift: 0 },
+    view: { az: 30, dist: 9, pitch: 23, drop: 12, phonePitch: 20 },
     place: [{ id: 'sediment', at: [0, 0, 0], yaw: 0, scale: 1, ground: 0 }],
   },
   {
@@ -41,12 +45,12 @@ export const STOPS: Stop[] = [
       source: { label: 'MBARI: Rediscovery of a prevalent deep-sea animal', url: 'https://www.mbari.org/news/taking-a-closer-look-leads-to-rediscovery-of-a-prevalent-deep-sea-animal/' },
     }],
     sources: [],
-    view: { az: 12, dist: 2.3, lift: 0.12, phoneDist: 3.5 },
-    place: [{ id: 'larvacean', at: [0, 0, 0], yaw: 25, scale: 0.56 }],
+    view: { az: 24, dist: 1.25, pitch: 16, drop: 7, phoneDist: 2.1, phoneDrop: 4, lamp: 1.1 },
+    place: [{ id: 'larvacean', at: [0, 0, 0], yaw: 25, scale: 0.3 }],
   },
   {
     title: 'Twilight Canyon Walls', depth: 580, zone: 'Twilight / Mesopelagic Zone',
-    text: 'Only a faint blue glow filters down between the canyon walls. The barreleye hangs almost motionless and watches for silhouettes overhead.',
+    text: 'Only a faint blue glow filters down past the canyon walls. The barreleye hangs almost motionless and watches for silhouettes overhead.',
     creatures: [{
       id: 'barreleye', name: 'Barreleye fish', latin: 'Macropinna microstoma',
       facts: [['Depth', '460\u2013800 m'], ['Size', 'up to 15 cm']],
@@ -54,8 +58,8 @@ export const STOPS: Stop[] = [
       source: animal('barreleye-fish', 'Barreleye fish'),
     }],
     sources: [],
-    view: { az: -14, dist: 1.9, lift: 0.1, phoneDist: 3.0 },
-    place: [{ id: 'barreleye', at: [0, 0, 0], yaw: 28, scale: 0.5 }],
+    view: { az: -28, dist: 0.55, pitch: 15, drop: 6, phoneDist: 0.62, lamp: 1.7 },
+    place: [{ id: 'barreleye', at: [0, 0, 0], yaw: 28, scale: 0.0625 }],
   },
   {
     title: 'The Oxygen Minimum Zone', depth: 750, zone: 'Twilight / Oxygen Minimum Zone',
@@ -75,10 +79,10 @@ export const STOPS: Stop[] = [
       },
     ],
     sources: [],
-    view: { az: 10, dist: 2.3, lift: 0.1, phoneDist: 3.3 },
+    view: { az: 20, dist: 1.05, pitch: 12, drop: 4, phoneDist: 1.35, lamp: 1.5 },
     place: [
-      { id: 'vampire', at: [-0.38, -0.03, 0], atPhone: [-0.06, 0.36, 0], yaw: 35, scale: 0.42 },
-      { id: 'comb', at: [0.62, 0.14, 0.15], atPhone: [0.12, -0.52, -0.1], yaw: -20, scale: 0.34 },
+      { id: 'vampire', at: [-0.17, 0.0, 0], atPhone: [0.02, 0.17, 0], yaw: 35, scale: 0.13 },
+      { id: 'comb', at: [0.26, 0.07, 0.12], atPhone: [0.03, -0.17, 0], yaw: -20, scale: 0.08 },
     ],
   },
   {
@@ -91,8 +95,8 @@ export const STOPS: Stop[] = [
       source: { label: 'Barry et al. (1996), Deep-Sea Research I 43: 1739\u20131762', url: 'https://doi.org/10.1016/S0967-0637(96)00075-1' },
     }],
     sources: [],
-    view: { az: 38, dist: 2.1, lift: 0.85, h: 0.1, phoneDist: 3.1 },
-    place: [{ id: 'clams', at: [0, 0, 0], yaw: 0, scale: 0.62, ground: 0 }],
+    view: { az: 34, dist: 3.1, pitch: -3, drop: 13, h: 0.05, pad: 3.2, phoneDist: 4.8, phoneDrop: 10 },
+    place: [{ id: 'clams', at: [0, 0, 0], yaw: 0, scale: 0.9, ground: 0 }],
   },
   {
     title: 'Old-Growth Coral Slopes', depth: 1080, zone: 'Upper Midnight / Bathypelagic Zone',
@@ -112,10 +116,10 @@ export const STOPS: Stop[] = [
       },
     ],
     sources: [],
-    view: { az: -42, dist: 2.7, lift: 0.35, phoneDist: 3.9, h: 0.72 },
+    view: { az: -30, dist: 3.9, pitch: 11, drop: 7, h: 0.95, pad: 2.4, phoneDist: 6.2, phonePitch: 4, phoneDrop: 5 },
     place: [
-      { id: 'coral', at: [-0.3, 0, 0.1], atPhone: [-0.12, 0, 0.1], yaw: 0, scale: 0.85, ground: 0 },
-      { id: 'siphonophore', at: [0.6, 0.34, -0.2], atPhone: [0.18, 0.76, -0.3], yaw: 24, scale: 0.36 },
+      { id: 'coral', at: [-0.5, 0, 0.2], atPhone: [-0.15, 0, 0.3], yaw: 0, scale: 1, ground: 0 },
+      { id: 'siphonophore', at: [0.42, 0.15, -2.0], atPhone: [-0.12, 0.74, -3.0], yaw: 24, scale: 0.15 },
     ],
   },
   {
@@ -131,8 +135,8 @@ export const STOPS: Stop[] = [
       { label: 'MBARI: Octopus broods eggs for over four years', url: 'https://www.mbari.org/news/deep-sea-octopus-broods-eggs-for-over-four-years-longer-than-any-known-animal/' },
       { label: 'Robison et al. (2014), PLOS ONE', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4116195/' },
     ],
-    view: { az: 24, dist: 2.2, lift: 0.3, h: 0.56, phoneDist: 3.1 },
-    place: [{ id: 'octopus', at: [0, 0, 0], yaw: 68, scale: 0.62, ground: 0 }],
+    view: { az: 26, dist: 1.75, pitch: 9, drop: 9, h: 0.42, pad: 1.7, phoneDist: 3.1, phoneDrop: 4.5 },
+    place: [{ id: 'octopus', at: [0, 0, 0], yaw: 68, scale: 0.58, ground: 0 }],
   },
   {
     title: 'Abyssal Ambush Midwater', depth: 2100, zone: 'Midnight / Bathypelagic Zone',
@@ -152,10 +156,10 @@ export const STOPS: Stop[] = [
       },
     ],
     sources: [],
-    view: { az: -10, dist: 3.6, lift: -0.15, phoneDist: 4.9 },
+    view: { az: -20, dist: 6.2, lamp: 0.8, pitch: 6, drop: 1, phoneDist: 8.4 },
     place: [
-      { id: 'phantom', at: [-0.62, 0.62, 0.7], atPhone: [-0.12, 0.92, 0.5], yaw: 20, scale: 0.62 },
-      { id: 'dragonfish', at: [0.55, -0.3, -0.75], atPhone: [0.12, -0.62, -0.9], yaw: 30, scale: 0.5 },
+      { id: 'phantom', at: [-0.6, 1.0, 0.6], atPhone: [-0.5, 0.75, 0.6], yaw: 20, scale: 0.95 },
+      { id: 'dragonfish', at: [0.62, -0.32, -4.3], atPhone: [0.22, -0.55, -5.2], yaw: 30, scale: 0.2 },
     ],
   },
   {
@@ -176,14 +180,14 @@ export const STOPS: Stop[] = [
       },
     ],
     sources: [],
-    view: { az: 20, dist: 3.0, lift: 0.62, phoneDist: 5.0, h: 0.4 },
+    view: { az: 30, dist: 4.0, pitch: 4, drop: 11, h: 0.35, pad: 5.5, phoneDist: 7.6, phoneDrop: 7 },
     place: [
-      { id: 'whalefall', at: [0, 0, 0.1], atPhone: [-0.2, 0, 0.1], yaw: 32, scale: 0.68, ground: 0 },
-      { id: 'angler', at: [0.55, 0.42, -0.35], atPhone: [0.1, 0.82, -0.4], yaw: 155, scale: 0.27 },
+      { id: 'whalefall', at: [-0.75, 0, 0.5], atPhone: [-0.5, 0, 0.4], yaw: 24, scale: 2.2, ground: 0 },
+      { id: 'angler', at: [0.55, 0.5, -1.9], atPhone: [0.2, 1.1, -3.2], yaw: 155, scale: 0.15 },
     ],
   },
 ];
 
 export const allSources = (s: Stop): Source[] => [...s.creatures.map((c) => c.source), ...s.sources];
-export const depthText = (s: Stop) => (s.depth < 0 ? `~${-s.depth} m above the bay` : `~${s.depth.toLocaleString('en-US')} m depth`);
+export const depthText = (s: Stop) => (s.depth < 0 ? `~${(-s.depth).toLocaleString('en-US')} m above the bay` : `~${s.depth.toLocaleString('en-US')} m depth`);
 export const zoneOf = (depth: number) => (depth < 0 ? 'Above Bay' : depth < 200 ? 'Sunlit' : depth < 1000 ? 'Twilight' : 'Midnight');

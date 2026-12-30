@@ -1,51 +1,70 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { G } from './optics';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Repeatable pseudo-random numbers so every visit looks the same. */
 export function rng(seed: number) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 export interface SkinOpts {
-  color: THREE.ColorRepresentation; rim?: THREE.ColorRepresentation; rimPower?: number; rimGain?: number;
-  rough?: number; opacity?: number; emissive?: THREE.ColorRepresentation; glow?: number; side?: THREE.Side; vertexColors?: boolean;
+  color: THREE.ColorRepresentation; rough?: number; side?: THREE.Side; vertexColors?: boolean;
+  /** Blotched second colour: amount 0..1 and spatial frequency. */
+  tint?: THREE.ColorRepresentation; mottle?: number; mottleScale?: number;
+  /** Fine skin relief: height in model units and spatial frequency. */
+  bump?: number; bumpScale?: number;
+  /** Thin tissue: base opacity, extra opacity toward the silhouette, and how much lamp light it scatters through. */
+  opacity?: number; edge?: number; edgePower?: number; through?: number;
+  /** Velvet sheen and specular strength. Ultra-black skin uses spec close to 0. */
+  sheen?: number; sheenColor?: THREE.ColorRepresentation; spec?: number; coat?: number; irid?: number;
+  /** Real bioluminescence only. */
+  emissive?: THREE.ColorRepresentation; glow?: number;
+  /** Fin rays fanning from a point in the fin's own plane: x, y, rays per radian. */
+  rays?: [number, number, number];
   /** Travelling body wave along local x: amplitude, wavenumber, speed, x where it starts (grows toward -x). */
-  wave?: [number, number, number, number]; waveAxis?: 'y' | 'z';
-  /** Mottled surface tint 0..1 */
-  mottle?: number; mottleScale?: number; add?: boolean;
+  wave?: [number, number, number, number];
 }
 export const swim = { value: 0 };
+const NOISE3 = /* glsl */ `
+float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float f3(vec3 p){ return n3(p)*.55+n3(p*2.13+4.)*.28+n3(p*4.3+9.)*.17; }`;
 
-/** Standard material with a fresnel rim, mottling and an optional swimming wave. */
+/** Organic tissue: physical material with skin relief, blotching, sheen, and translucency that lights up in the lamps. */
 export function skin(o: SkinOpts) {
-  const transparent = o.opacity !== undefined && o.opacity < 1;
-  const m = new THREE.MeshStandardMaterial({
-    color: o.color, roughness: o.rough ?? 0.55, metalness: 0, transparent, opacity: o.opacity ?? 1,
-    emissive: o.emissive ?? 0x000000, emissiveIntensity: o.glow ?? 1, side: o.side ?? THREE.FrontSide, depthWrite: !transparent,
-    vertexColors: o.vertexColors ?? false, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+  const thin = o.opacity !== undefined && o.opacity < 1, m = new THREE.MeshPhysicalMaterial({
+    color: o.color, roughness: o.rough ?? 0.6, metalness: 0, transparent: thin, opacity: o.opacity ?? 1, side: o.side ?? THREE.FrontSide, depthWrite: !thin, vertexColors: o.vertexColors ?? false,
+    emissive: o.emissive ?? 0x000000, emissiveIntensity: o.glow ?? 1, specularIntensity: o.spec ?? 0.5, sheen: o.sheen ?? 0, sheenRoughness: 0.55, sheenColor: new THREE.Color(o.sheenColor ?? '#ffffff'), clearcoat: o.coat ?? 0, clearcoatRoughness: 0.25, iridescence: o.irid ?? 0, iridescenceIOR: 1.4,
   });
-  const rim = new THREE.Color(o.rim ?? '#000000'), w = o.wave;
+  const w = o.wave, tint = new THREE.Color(o.tint ?? '#000000'), bs = (o.bumpScale ?? 20).toFixed(2), ms = (o.mottleScale ?? 8).toFixed(2);
   m.onBeforeCompile = (s) => {
-    s.uniforms.uSwim = swim; s.uniforms.uRim = { value: rim };
+    Object.assign(s.uniforms, G); s.uniforms.uSwim = swim; s.uniforms.uTint = { value: tint };
     s.vertexShader = 'uniform float uSwim; varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vL=position;
-      ${w ? `{ float g=clamp((${w[3].toFixed(3)}-position.x),0.,3.); transformed.${o.waveAxis ?? 'z'}+=sin(position.x*${w[1].toFixed(3)}+uSwim*${w[2].toFixed(3)})*${w[0].toFixed(3)}*g; }` : ''}`);
-    s.fragmentShader = `uniform vec3 uRim; varying vec3 vL;
-      float h3(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-      float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
-        return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
-        mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
-      ` + s.fragmentShader
+      #ifdef USE_INSTANCING
+      vL+=instanceMatrix[3].xyz*7.;
+      #endif
+      ${w ? `{ float g=clamp((${w[3].toFixed(3)}-position.x),0.,3.); transformed.z+=sin(position.x*${w[1].toFixed(3)}+uSwim*${w[2].toFixed(3)})*${w[0].toFixed(3)}*g; }` : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform vec3 uTint; varying vec3 vL;\n${NOISE3}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${o.mottle ? `diffuseColor.rgb*=mix(1.,.35+1.3*n3(vL*${(o.mottleScale ?? 14).toFixed(2)})*n3(vL*${((o.mottleScale ?? 14) * 0.37).toFixed(2)}+3.)*1.6,${o.mottle.toFixed(2)});` : ''}`)
+        ${o.mottle ? `{ float q=f3(vL*${ms}); diffuseColor.rgb=mix(diffuseColor.rgb,uTint,smoothstep(.36,.68,q)*${o.mottle.toFixed(2)}); diffuseColor.rgb*=.80+.40*n3(vL*${ms}*3.7+2.); }` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        ${o.rays ? `{ vec2 q=vL.xy-vec2(${o.rays[0].toFixed(3)},${o.rays[1].toFixed(3)}); float a=atan(q.y,abs(q.x))*${o.rays[2].toFixed(1)}; float ln=smoothstep(.30,.05,abs(fract(a)-.5)); diffuseColor.rgb*=.75+.35*ln; diffuseColor.a*=.72+.65*ln; }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        ${o.bump ? `{ vec3 vp=-vViewPosition; vec3 dx=dFdx(vp),dy=dFdy(vp); float k=length(dx)/max(length(dFdx(vL)),1e-7); float h=(f3(vL*${bs})+.35*n3(vL*${bs}*4.7))*${o.bump.toFixed(4)}*min(k,1e3);
+          vec3 r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1)*faceDirection; vec3 gr=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); vec3 bn=abs(det)*normal-gr; if(dot(bn,bn)>0.) normal=normalize(bn); }` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        { float fr=pow(1.-abs(dot(normalize(vViewPosition),normalize(vNormal))),${(o.rimPower ?? 2.6).toFixed(2)});
-          totalEmissiveRadiance+=uRim*fr*${(o.rimGain ?? 1).toFixed(3)};
-          ${transparent ? 'diffuseColor.a=clamp(diffuseColor.a+fr*.75,0.,1.);' : ''} }`);
+        { float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),${(o.edgePower ?? 2.2).toFixed(2)});
+          ${o.through ? `totalEmissiveRadiance+=diffuseColor.rgb*lampAt(-vViewPosition)*(${(o.through * 0.2).toFixed(3)}+fr*${(o.through * 0.16).toFixed(3)}); totalEmissiveRadiance+=diffuseColor.rgb*uWMid*${o.through.toFixed(2)};` : ''}
+          ${thin ? `diffuseColor.a=clamp(diffuseColor.a+fr*${(o.edge ?? 0.5).toFixed(3)},0.,1.);` : ''} }`);
   };
   m.customProgramCacheKey = () => JSON.stringify(o);
   return m;
 }
 
+/** A true light source (photophore, lure). Drawn in the bloom layer. */
 export const glowMat = (color: THREE.ColorRepresentation, gain = 2.5) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(gain) });
+export function glowing<T extends THREE.Object3D>(o: T): T { o.traverse((c) => { c.layers.enable(2); c.userData.noShadow = true; }); return o; }
 
 /** Body loft along x. Profile rows: [x, radiusY, radiusZ, centreY]. */
 export function loft(profile: [number, number, number, number?][], rings = 40, seg = 24, bump?: (x: number, a: number) => number) {
@@ -134,18 +153,29 @@ export class Sheet {
 
 export const ball = (r: number, mat: THREE.Material, x = 0, y = 0, z = 0, seg = 16) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.7 | 0)), mat); m.position.set(x, y, z); return m; };
 
-/** Irregular rock: a displaced icosphere, squashed by the given scale. */
-export function rock(seed: number, sx: number, sy: number, sz: number, mat: THREE.Material, detail = 4) {
-  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = V(), r = rng(seed * 97 + 11);
-  const planes = Array.from({ length: 16 }, () => ({ n: V(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), d: 0.68 + r() * 0.28 }));
+const lat = (x: number, y: number, z: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+export function noise3(x: number, y: number, z: number) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), s = (t: number) => t * t * (3 - 2 * t), f = s(x - i), g = s(y - j), h = s(z - k), L = (a: number, b: number, t: number) => a + (b - a) * t;
+  return L(L(L(lat(i, j, k), lat(i + 1, j, k), f), L(lat(i, j + 1, k), lat(i + 1, j + 1, k), f), g), L(L(lat(i, j, k + 1), lat(i + 1, j, k + 1), f), L(lat(i, j + 1, k + 1), lat(i + 1, j + 1, k + 1), f), g), h) * 2 - 1;
+}
+const fbm3 = (x: number, y: number, z: number, o: number) => { let a = 0.5, s = 0; for (let i = 0; i < o; i++) { s += a * noise3(x, y, z); x = x * 2.03 + 11.3; y = y * 2.03 + 5.1; z = z * 2.03 + 7.9; a *= 0.5; } return s; };
+
+/**
+ * Weathered outcrop: joint-bounded block with bedding ledges, chipped edges and multi-octave roughness.
+ * detail 40 gives about 17,000 smooth-shaded vertices.
+ */
+export function crag(seed: number, sx: number, sy: number, sz: number, mat: THREE.Material, detail = 40) {
+  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-5);
+  const p = g.attributes.position, v = V(), r = rng(seed * 97 + 11), S = Math.max(sx, sy, sz);
+  const planes = Array.from({ length: 13 }, () => ({ n: V(r() - 0.5, (r() - 0.5) * 0.8, r() - 0.5).normalize(), d: 0.66 + r() * 0.26 }));
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize(); let k = 1;
-    for (const q of planes) { const c = v.dot(q.n); if (c > 0) k = Math.min(k, q.d / c); }
-    k += 0.022 * Math.sin(v.x * 17 + seed) * Math.sin(v.y * 19) + 0.015 * Math.sin(v.z * 31 + v.y * 23);
+    v.fromBufferAttribute(p, i).normalize(); const q = v.clone(); let k = 1.02; for (const c of planes) { const t = v.dot(c.n); if (t > 0) { const m = c.d / t, e = 0.05; k = k + e < m ? k : m + e < k ? m : (() => { const h = 0.5 + (m - k) / (2 * e); return m + (k - m) * h - e * h * (1 - h); })(); } }
+    const x = q.x * sx * k + seed * 3.1, y = q.y * sy * k, z = q.z * sz * k, F = 1 / S;
+    const bed = y / (0.17 * S) + noise3(x * 1.6 * F, 3, z * 1.6 * F) * 0.7, f = bed - Math.floor(bed), hard = noise3(Math.floor(bed) * 5.3, seed, 1) * 0.5 + 0.5;
+    k *= 1 + (Math.min(1, f * 7) * Math.min(1, (1 - f) * 3.2) - 0.7) * 0.085 * (0.4 + hard) + fbm3(x * 2.1 * F, y * 2.1 * F, z * 2.1 * F, 3) * 0.26 + fbm3(x * 8 * F, y * 11 * F, z * 8 * F, 4) * 0.075 - Math.max(0, 0.13 - Math.abs(noise3(x * 3.3 * F + 9, y * 2 * F, z * 3.3 * F))) * 0.75;
     p.setXYZ(i, v.x * k * sx, v.y * k * sy, v.z * k * sz);
   }
-  g.computeVertexNormals();
-  return new THREE.Mesh(g, mat);
+  g.computeVertexNormals(); return new THREE.Mesh(g, mat);
 }
 
 export function instances(g: THREE.BufferGeometry, m: THREE.Material, list: { p: THREE.Vector3; q?: THREE.Quaternion; s: number | THREE.Vector3; c?: THREE.Color }[]) {

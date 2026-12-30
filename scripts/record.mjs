@@ -27,7 +27,8 @@ async function open(o, q) {
   page.on('pageerror', (e) => { throw e; });
   await page.goto(server.url + q); await ready(page); await page.waitForTimeout(900);
   await page.addStyleTag({ content: '*{transition:none!important}' });
-  await page.evaluate(([d, r]) => { const s = window[d]; s.manual(true); s.setRatio(r); }, [D, o.deviceScaleFactor ?? 1]);
+  // Every stop is loaded first, so flights start on the same frame in every worker.
+  await page.evaluate(async ([d, r]) => { const s = window[d]; s.manual(true); await s.preload(); s.setRatio(r); }, [D, o.deviceScaleFactor ?? 1]);
   return page;
 }
 async function still(stop, file, seconds, pan) {
@@ -41,7 +42,7 @@ async function video(name, ctx, file, workers) {
   await Promise.all(Array.from({ length: workers }, async (_, w) => {
     const a = w * size, b = Math.min(TOTAL, a + size), page = await open(ctx, '?tour=1&stop=0');
     await page.evaluate(([d, T, cues, FPS]) => {
-      const s = window[d]; Object.assign(s.pace, { dive: T.dive, hop: T.hop, dwell: 1e9 }); s.setPan(23); let f = 0;
+      const s = window[d]; Object.assign(s.pace, { dive: T.dive, hop: T.hop, dwell: 1e9 }); let f = 0;
       window.__adv = () => { const now = f / FPS; for (const c of cues) if (Math.round(c.t * FPS) === f) s.go(c.stop); void now; s.step(1 / FPS); f++; };
     }, [D, T, cues, FPS]);
     for (let f = 0; f < a; f += 60) await page.evaluate((n) => { for (let i = 0; i < n; i++) window.__adv(); }, Math.min(60, a - f));
@@ -58,7 +59,7 @@ async function video(name, ctx, file, workers) {
 }
 try {
   const jobs = [];
-  if (!only || only === 'stills') jobs.push(still(0, 'monterey-canyon-frame-1.png', 1, 26), still(4, 'monterey-canyon-frame-2.png', 2.2), still(7, 'monterey-canyon-frame-3.png', 2));
+  if (!only || only === 'stills') jobs.push(still(0, 'monterey-canyon-frame-1.png', 1), still(3, 'monterey-canyon-frame-2.png', 2.2), still(7, 'monterey-canyon-frame-3.png', 2));
   if (!only || only === 'mobile') jobs.push(video('mobile', { viewport: { width: 450, height: 800 }, deviceScaleFactor: 2.4, hasTouch: true, isMobile: true }, 'monterey-canyon-tour.mp4', 4));
   if (!only || only === 'desktop') jobs.push(video('desktop', { viewport: { width: 1920, height: 1080 } }, 'monterey-canyon-desktop.mp4', 4));
   await Promise.all(jobs);

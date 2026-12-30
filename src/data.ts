@@ -1,63 +1,82 @@
 export interface StopSite {
-  stop: number; thalwegKm: number; thalwegIndex: number;
+  stop: number; kind: 'wall' | 'ledge' | 'floor'; thalwegKm: number; thalwegIndex: number;
   axis: { lat: number; lon: number; seafloorDepth: number };
   subject: { lat: number; lon: number; depth: number; seafloorDepth: number };
-  axisDirEN: [number, number]; wallSide: number;
+  axisDirEN: [number, number]; outDirEN: [number, number]; wallAnglesDeg: number[];
 }
-interface GridMeta { file: string; width: number; height: number; min: number; max: number }
+interface Packed { file: string; width: number; height: number; min: number; step: number; max: number }
+export interface SourceMeta {
+  id: string; name: string; url: string; license: string; licenseUrl?: string; downloadDate: string; note?: string;
+  version?: string; columns?: number; rows?: number; cellSizeMeters?: { lon: number; lat: number }; citation?: string; doi?: string; dataDoi?: string; dataDoiUrl?: string;
+  nativeResolution?: string; verticalDatum?: string; share?: number;
+}
 export interface DemMeta {
-  source: string; gmrtVersion: string; license: string; licenseUrl: string; citation: string; doi: string; dataDoi: string; dataDoiUrl: string; downloadDate: string;
-  raw: { columns: number; rows: number; cellSizeMeters: { lon: number; lat: number } };
+  sources: SourceMeta[];
   bounds: { north: number; south: number; east: number; west: number };
-  minElevation: number; maxElevation: number; verticalExaggeration: number;
+  minElevation: number; maxElevation: number;
   projection: { lat0: number; lon0: number; metersPerDegreeLat: number; metersPerDegreeLon: number };
-  meshes: { desktop: GridMeta; mobile: GridMeta };
-  relief: { file: string; width: number; height: number };
-  stopTiles: { file: string; count: number; size: number; widthKm: number };
+  regional: { cellMeters: number; desktop: Packed; mobile: Packed };
+  relief: { desktop: Packed; mobile: Packed };
+  tiles: { widthKm: number; list: { stop: number; noaaShare: number; noaaCellMeters: number; desktop: Packed; mobile: Packed }[] };
   thalweg: { points: [number, number, number][] };
   stops: StopSite[];
 }
+export interface Tile { z: Float32Array; n: number; cx: number; cz: number; half: number }
 
-/** One world unit is 100 m horizontally. */
-export const UNIT = 100;
+const base = import.meta.env.BASE_URL + 'data/';
+async function get(f: string) {
+  const r = await fetch(base + f);
+  if (!r.ok) throw new Error(`Could not load ${f} (${r.status})`);
+  return r;
+}
+/** Reverse of pack() in scripts/fetch-bathymetry.mjs. */
+async function unpack(p: Packed): Promise<Float32Array> {
+  const s = (await get(p.file)).body!.pipeThrough(new DecompressionStream('gzip'));
+  const b = new Uint8Array(await new Response(s).arrayBuffer()), w = p.width, n = w * p.height, z = new Float32Array(n);
+  let left = 0, first = 0;
+  for (let i = 0; i < n; i++) {
+    const v = (b[i] << 8) | b[n + i], d = v & 1 ? ~(v >> 1) : v >> 1;
+    if (i % w === 0) { left = (first + d) & 65535; first = left; } else left = (left + d) & 65535;
+    z[i] = p.min + p.step * left;
+  }
+  return z;
+}
 
+/** World units are metres: x east, y up, z south. Elevations here are always unexaggerated. */
 export class Dem {
-  readonly yScale: number;
+  /** Vertical exaggeration: 1 (true scale) or 2.5. */
+  ve = 1;
   readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number;
-  readonly thalweg: { x: number; y: number; z: number }[];
-  constructor(
-    readonly meta: DemMeta, readonly grid: Float32Array, readonly w: number, readonly h: number,
-    readonly relief: Int16Array, readonly tiles: Float32Array,
-  ) {
-    this.yScale = meta.verticalExaggeration / UNIT;
+  readonly thalweg: { x: number; z: number; elev: number; km: number }[];
+  readonly tiles: (Tile | undefined)[] = [];
+  private pending = new Map<number, Promise<Tile>>();
+  readonly w: number; readonly h: number;
+  constructor(readonly meta: DemMeta, readonly grid: Float32Array, readonly relief: Float32Array, readonly rw: number, readonly rh: number, readonly mobile: boolean) {
+    const m = mobile ? meta.regional.mobile : meta.regional.desktop; this.w = m.width; this.h = m.height;
     const b = meta.bounds;
     [this.x0, this.z0] = this.toXZ(b.north, b.west);
     [this.x1, this.z1] = this.toXZ(b.south, b.east);
-    this.thalweg = meta.thalweg.points.map(([la, lo, e]) => {
-      const [x, z] = this.toXZ(la, lo);
-      return { x, y: e * this.yScale, z };
-    });
+    this.thalweg = meta.thalweg.points.map(([la, lo, elev], i) => { const [x, z] = this.toXZ(la, lo); return { x, z, elev, km: i * 0.25 }; });
   }
-
   static async load(mobile: boolean): Promise<Dem> {
-    const base = import.meta.env.BASE_URL + 'data/';
-    const get = async (f: string) => {
-      const r = await fetch(base + f);
-      if (!r.ok) throw new Error(`Could not load ${f} (${r.status})`);
-      return r;
-    };
-    const meta = (await (await get('monterey-dem.json')).json()) as DemMeta;
-    const m = mobile ? meta.meshes.mobile : meta.meshes.desktop;
-    const [g, r, t] = await Promise.all([m.file, meta.relief.file, meta.stopTiles.file].map(async (f) => (await get(f)).arrayBuffer()));
-    return new Dem(meta, new Float32Array(g), m.width, m.height, new Int16Array(r), new Float32Array(t));
+    const meta = (await (await get('monterey-dem.json')).json()) as DemMeta, k = mobile ? 'mobile' : 'desktop';
+    const [g, r] = await Promise.all([unpack(meta.regional[k]), unpack(meta.relief[k])]);
+    return new Dem(meta, g, r, meta.relief[k].width, meta.relief[k].height, mobile);
   }
-
+  loadTile(k: number): Promise<Tile> {
+    let p = this.pending.get(k);
+    if (!p) {
+      const m = this.meta.tiles.list[k][this.mobile ? 'mobile' : 'desktop'], s = this.meta.stops[k].subject, [cx, cz] = this.toXZ(s.lat, s.lon);
+      p = unpack(m).then((z) => (this.tiles[k] = { z, n: m.width, cx, cz, half: this.meta.tiles.widthKm * 500 }));
+      this.pending.set(k, p);
+    }
+    return p;
+  }
   toXZ(lat: number, lon: number): [number, number] {
     const p = this.meta.projection;
-    return [((lon - p.lon0) * p.metersPerDegreeLon) / UNIT, (-(lat - p.lat0) * p.metersPerDegreeLat) / UNIT];
+    return [(lon - p.lon0) * p.metersPerDegreeLon, -(lat - p.lat0) * p.metersPerDegreeLat];
   }
-
-  /** Elevation (m) on the base mesh, matching its triangulation exactly. */
+  /** Elevation on the regional mesh, matching its triangulation exactly. */
   baseElev(x: number, z: number): number {
     const u = Math.min(this.w - 1.0001, Math.max(0, ((x - this.x0) / (this.x1 - this.x0)) * (this.w - 1)));
     const v = Math.min(this.h - 1.0001, Math.max(0, ((z - this.z0) / (this.z1 - this.z0)) * (this.h - 1)));
@@ -65,31 +84,37 @@ export class Dem {
     const a = this.grid[i], b = this.grid[i + 1], d = this.grid[i + this.w], e = this.grid[i + this.w + 1];
     return fx + fy <= 1 ? a + (b - a) * fx + (d - a) * fy : e + (d - e) * (1 - fx) + (b - e) * (1 - fy);
   }
-
-  get tileHalf() { return (this.meta.stopTiles.widthKm * 1000) / UNIT / 2; }
-  tileCenter(k: number): [number, number] {
-    const s = this.meta.stops[k].subject;
-    return this.toXZ(s.lat, s.lon);
+  /** Elevation from the full merged grid (about 40 x 50 m). */
+  reliefElev(x: number, z: number): number {
+    const u = Math.min(this.rw - 1.001, Math.max(0, ((x - this.x0) / (this.x1 - this.x0)) * (this.rw - 1))), v = Math.min(this.rh - 1.001, Math.max(0, ((z - this.z0) / (this.z1 - this.z0)) * (this.rh - 1)));
+    const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * this.rw + c, g = this.relief;
+    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + this.rw] * (1 - fx) + g[i + this.rw + 1] * fx) * fy;
   }
-  /** 1 inside a tile, easing to 0 at its rim so it meets the base mesh. */
-  tileBlend(k: number, x: number, z: number): number {
-    const [cx, cz] = this.tileCenter(k), H = this.tileHalf;
-    const d = Math.max(Math.abs(x - cx), Math.abs(z - cz)) / H;
-    const t = Math.min(1, Math.max(0, (0.98 - d) / 0.22));
-    return t * t * (3 - 2 * t);
+  /** 1 inside a tile, easing to 0 at its rim so it meets the regional mesh without a seam. */
+  tileBlend(t: Tile, x: number, z: number): number {
+    const d = Math.max(Math.abs(x - t.cx), Math.abs(z - t.cz)) / t.half, k = Math.min(1, Math.max(0, (0.98 - d) / 0.22));
+    return k * k * (3 - 2 * k);
   }
-  tileElev(k: number, x: number, z: number): number {
-    const n = this.meta.stopTiles.size, [cx, cz] = this.tileCenter(k), H = this.tileHalf;
-    const u = Math.min(n - 1.0001, Math.max(0, ((x - cx) / (2 * H) + 0.5) * (n - 1)));
-    const v = Math.min(n - 1.0001, Math.max(0, ((z - cz) / (2 * H) + 0.5) * (n - 1)));
-    const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = (k * n + r) * n + c, g = this.tiles;
+  tileElev(t: Tile, x: number, z: number): number {
+    const n = t.n, u = Math.min(n - 1.0001, Math.max(0, ((x - t.cx) / (2 * t.half) + 0.5) * (n - 1))), v = Math.min(n - 1.0001, Math.max(0, ((z - t.cz) / (2 * t.half) + 0.5) * (n - 1)));
+    const c = u | 0, r = v | 0, fx = u - c, fy = v - r, i = r * n + c, g = t.z;
     return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + n] * (1 - fx) + g[i + n + 1] * fx) * fy;
   }
-  /** World-space ground height; k = stop tile index or -1 for the base mesh. */
-  groundY(x: number, z: number, k = -1): number {
-    const b = this.baseElev(x, z);
-    if (k < 0) return b * this.yScale;
-    const f = this.tileBlend(k, x, z);
-    return (f > 0 ? b + (this.tileElev(k, x, z) - b) * f : b) * this.yScale;
+  /** Smooth (cubic B-spline) tile elevation, so no 10 m facets show near the camera. */
+  tileCubic(t: Tile, x: number, z: number): number {
+    const n = t.n, u = ((x - t.cx) / (2 * t.half) + 0.5) * (n - 1), v = ((z - t.cz) / (2 * t.half) + 0.5) * (n - 1);
+    const c = Math.min(n - 3, Math.max(1, Math.floor(u))), r = Math.min(n - 3, Math.max(1, Math.floor(v))), a = u - c, b = v - r;
+    const W = (f: number) => [(1 - f) ** 3 / 6, (3 * f ** 3 - 6 * f * f + 4) / 6, (-3 * f ** 3 + 3 * f * f + 3 * f + 1) / 6, f ** 3 / 6];
+    const wx = W(a), wy = W(b); let s = 0;
+    for (let j = 0; j < 4; j++) { const q = (r + j - 1) * n + c - 1, g = t.z; s += wy[j] * (g[q] * wx[0] + g[q + 1] * wx[1] + g[q + 2] * wx[2] + g[q + 3] * wx[3]); }
+    return s;
   }
+  /** Elevation in metres; k = stop tile index or -1 for the regional mesh. */
+  elev(x: number, z: number, k = -1): number {
+    const b = this.baseElev(x, z), t = k >= 0 ? this.tiles[k] : undefined;
+    if (!t) return b;
+    const f = this.tileBlend(t, x, z);
+    return f > 0 ? b + (this.tileElev(t, x, z) - b) * f : b;
+  }
+  groundY(x: number, z: number, k = -1) { return this.elev(x, z, k) * this.ve; }
 }

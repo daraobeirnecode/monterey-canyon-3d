@@ -20,7 +20,7 @@ export class Minimap {
     const d = this.dem; return [((x - d.x0) / (d.x1 - d.x0)) * this.w, ((z - d.z0) / (d.z1 - d.z0)) * this.h];
   }
   private paint() {
-    const { dem, w, h } = this, c = this.bg.getContext('2d')!, im = c.createImageData(w, h), R = dem.meta.relief;
+    const { dem, w, h } = this, c = this.bg.getContext('2d')!, im = c.createImageData(w, h), R = { width: dem.rw, height: dem.rh };
     const e = (x: number, y: number) => dem.relief[Math.min(R.height - 1, Math.max(0, Math.round((y / (h - 1)) * (R.height - 1)))) * R.width + Math.min(R.width - 1, Math.max(0, Math.round((x / (w - 1)) * (R.width - 1))))];
     const stops: [number, number[]][] = [[0, [104, 170, 176]], [-110, [62, 134, 152]], [-600, [28, 86, 120]], [-1500, [14, 48, 86]], [-3300, [10, 16, 44]]];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
