@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { G } from './optics';
+import { G, G_DECL } from './optics';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Repeatable pseudo-random numbers so every visit looks the same. */
@@ -22,6 +22,14 @@ export interface SkinOpts {
   rays?: [number, number, number];
   /** Travelling body wave along local x: amplitude, wavenumber, speed, x where it starts (grows toward -x). */
   wave?: [number, number, number, number];
+  /** Body curl along a turning path, from the same x as `wave`. The value is curvature toward +z. Share one object across all parts of an animal. */
+  bend?: { value: number };
+  /** Breathing: scales y and z by 1 + value, fading in between two x positions [from, to]. */
+  swell?: { u: { value: number }; x: [number, number] };
+  /** Current sway for a rooted colony, in the space all its parts share: tip travel at 1 unit of height, and the y of the root. */
+  sway?: [number, number];
+  /** Current sway for small instanced plumes rooted at their own origin: tip travel at 1 unit of height. */
+  plume?: number;
   /** Overlapping fish scales: rows per unit along x, scales per radian around the body, strength 0..1, x where they end toward the head. */
   scales?: [number, number, number, number];
   /** Pale cross-bands along x: bands per unit, strength 0..1. */
@@ -30,6 +38,34 @@ export interface SkinOpts {
   streaks?: [number, number];
 }
 export const swim = { value: 0 };
+const deforms = (o: SkinOpts) => !!(o.wave || o.sway || o.plume);
+/** Vertex motion shared by the visible material and its shadow. Driven only by `uSwim`, which stands still under reduced motion. */
+function motion(o: SkinOpts) {
+  const w = o.wave, f = (v: number) => v.toFixed(4);
+  return `#include <begin_vertex>
+    float ph=0.;
+    #ifdef USE_INSTANCING
+    ph=float(gl_InstanceID)*2.4;
+    #endif
+    ${o.swell ? `transformed.yz*=1.+uSwell*smoothstep(${f(o.swell.x[0])},${f(o.swell.x[1])},position.x);` : ''}
+    ${w ? `{ float g=clamp((${w[3].toFixed(3)}-position.x),0.,3.); transformed.z+=sin(position.x*${w[1].toFixed(3)}+uSwim*${w[2].toFixed(3)}+ph)*${w[0].toFixed(3)}*g+uBend*.5*g*g; }` : ''}
+    ${o.plume ? `{ float h=max(position.y,0.); h*=h*${f(o.plume)}; transformed.x+=(sin(uSwim*.9+ph)+.35*sin(uSwim*2.3+ph*1.7))*h; transformed.z+=cos(uSwim*.7+ph*1.3)*h*.8; }` : ''}
+    ${o.sway ? `{ vec3 q=position;
+      #ifdef USE_INSTANCING
+      q=(instanceMatrix*vec4(position,1.)).xyz;
+      #endif
+      float h=max(q.y-${f(o.sway[1])},0.), k=h*h/(.6+h)*${f(o.sway[0])};
+      // Slow surge shared by the whole fan, then a smaller flutter that runs through the outer twigs.
+      vec3 d=vec3(.45*sin(uSwim*.42+q.x*.8)+.22*sin(uSwim*1.15+q.x*4.+q.y*3.),-.10*sin(uSwim*.42+q.x*2.),sin(uSwim*.55+q.x*1.2+q.y*.6)+.30*sin(uSwim*1.35+q.x*5.-q.y*3.))*k;
+      #ifdef USE_INSTANCING
+      mat3 im=mat3(instanceMatrix); d=transpose(im)*d/dot(im[0],im[0]);
+      #endif
+      transformed+=d; }` : ''}`;
+}
+const MOTION_U = 'uniform float uSwim,uBend,uSwell;\n', bindMotion = (u: Record<string, THREE.IUniform>, o: SkinOpts) => { u.uSwim = swim; u.uBend = o.bend ?? { value: 0 }; u.uSwell = o.swell?.u ?? { value: 0 }; };
+/** Live values stay out of the program cache key, so an animated bend never recompiles a shader. */
+const keyOf = (o: SkinOpts) => JSON.stringify({ ...o, bend: !!o.bend, swell: o.swell?.x });
+
 const NOISE3 = /* glsl */ `
 float h3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
@@ -42,15 +78,15 @@ export function skin(o: SkinOpts) {
     color: o.color, roughness: o.rough ?? 0.6, metalness: 0, transparent: thin, opacity: o.opacity ?? 1, side: o.side ?? THREE.FrontSide, depthWrite: !thin, vertexColors: o.vertexColors ?? false,
     emissive: o.emissive ?? 0x000000, emissiveIntensity: o.glow ?? 1, specularIntensity: o.spec ?? 0.5, sheen: o.sheen ?? 0, sheenRoughness: 0.55, sheenColor: new THREE.Color(o.sheenColor ?? '#ffffff'), clearcoat: o.coat ?? 0, clearcoatRoughness: 0.25, iridescence: o.irid ?? 0, iridescenceIOR: 1.4,
   });
-  const w = o.wave, tint = new THREE.Color(o.tint ?? '#000000'), bs = (o.bumpScale ?? 20).toFixed(2), ms = (o.mottleScale ?? 8).toFixed(2);
+  const tint = new THREE.Color(o.tint ?? '#000000'), bs = (o.bumpScale ?? 20).toFixed(2), ms = (o.mottleScale ?? 8).toFixed(2);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, G); s.uniforms.uSwim = swim; s.uniforms.uTint = { value: tint };
-    s.vertexShader = 'uniform float uSwim; varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    Object.assign(s.uniforms, G); s.uniforms.uTint = { value: tint };
+    bindMotion(s.uniforms, o);
+    s.vertexShader = MOTION_U + 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', `${motion(o)}
       vL=position;
       #ifdef USE_INSTANCING
       vL+=instanceMatrix[3].xyz*7.;
-      #endif
-      ${w ? `{ float g=clamp((${w[3].toFixed(3)}-position.x),0.,3.); transformed.z+=sin(position.x*${w[1].toFixed(3)}+uSwim*${w[2].toFixed(3)})*${w[0].toFixed(3)}*g; }` : ''}`);
+      #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform vec3 uTint; varying vec3 vL;\n${NOISE3}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${o.mottle ? `{ float q=f3(vL*${ms}); diffuseColor.rgb=mix(diffuseColor.rgb,uTint,smoothstep(.36,.68,q)*${o.mottle.toFixed(2)}); diffuseColor.rgb*=.80+.40*n3(vL*${ms}*3.7+2.); }` : ''}
@@ -69,7 +105,11 @@ export function skin(o: SkinOpts) {
           ${o.through ? `totalEmissiveRadiance+=diffuseColor.rgb*lampAt(-vViewPosition)*(${(o.through * 0.2).toFixed(3)}+fr*${(o.through * 0.16).toFixed(3)}); totalEmissiveRadiance+=diffuseColor.rgb*uWMid*${o.through.toFixed(2)};` : ''}
           ${thin ? `diffuseColor.a=clamp(diffuseColor.a+fr*${(o.edge ?? 0.5).toFixed(3)},0.,1.);` : ''} }`);
   };
-  m.customProgramCacheKey = () => JSON.stringify(o);
+  m.customProgramCacheKey = () => keyOf(o);
+  if (deforms(o) && !thin) { // the shadow has to follow the moving body
+    const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = (s) => { bindMotion(s.uniforms, o); s.vertexShader = MOTION_U + s.vertexShader.replace('#include <begin_vertex>', motion(o)); };
+    d.customProgramCacheKey = () => 'depth' + keyOf(o); m.userData.depth = d;
+  }
   return m;
 }
 
@@ -234,4 +274,21 @@ export function instances(g: THREE.BufferGeometry, m: THREE.Material, list: { p:
   list.forEach((e, i) => { im.setMatrixAt(i, M.compose(e.p, e.q ?? I, typeof e.s === 'number' ? V(e.s, e.s, e.s) : e.s)); if (e.c) im.setColorAt(i, e.c); });
   im.frustumCulled = false;
   return im;
+}
+
+/** Small lit flecks whose positions are set on the CPU: silt, seep bubbles, food particles. Sizes in model units. Lit by the lamps, never self-lit. */
+export class Motes {
+  readonly pos: THREE.BufferAttribute; readonly fade: THREE.BufferAttribute; readonly mesh: THREE.Points;
+  constructor(readonly n: number, size: (i: number) => number, color: THREE.ColorRepresentation, gain = 1) {
+    const g = new THREE.BufferGeometry(), sz = new Float32Array(n), half = { value: 400 }, scale = { value: 1 }; for (let i = 0; i < n; i++) sz[i] = size(i);
+    this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.fade = new THREE.BufferAttribute(new Float32Array(n).fill(1), 1);
+    g.setAttribute('position', this.pos); g.setAttribute('aSize', new THREE.BufferAttribute(sz, 1)); g.setAttribute('aFade', this.fade);
+    this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, uHalf: half, uScale: scale, uC: { value: new THREE.Color(color).multiplyScalar(gain) } },
+      vertexShader: G_DECL + 'attribute float aSize,aFade; uniform float uHalf,uScale; uniform vec3 uC; varying vec4 vC; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; float d=length(p.xyz), px=aSize*uScale*projectionMatrix[1][1]*uHalf/max(d,.05)*2.; vC=vec4(uC*exp(-uExt*d)*min(lampAt(p.xyz)*1.6,2.5)+uC*uWMid*2.,aFade*min(1.,px*px/2.)*(1.-uAbove)); gl_PointSize=clamp(px,1.4,40.); }',
+      fragmentShader: 'varying vec4 vC; void main(){ float r=length(gl_PointCoord-.5), a=smoothstep(.5,.12,r)*vC.a; if(a<.004) discard; gl_FragColor=vec4(vC.rgb,a); }' }));
+    this.mesh.frustumCulled = false; this.mesh.userData.noShadow = true;
+    this.mesh.onBeforeRender = (r) => { half.value = (r.getRenderTarget()?.height ?? r.domElement.height) / 2; scale.value = this.mesh.matrixWorld.getMaxScaleOnAxis(); };
+  }
+  set(i: number, x: number, y: number, z: number, fade: number) { this.pos.setXYZ(i, x, y, z); this.fade.setX(i, fade); }
+  flush() { this.pos.needsUpdate = this.fade.needsUpdate = true; }
 }
